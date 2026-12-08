@@ -24,6 +24,7 @@ function loadData() {
   const office = globalThis.__DSH_OFFICE__;
   assert.equal(typeof office, 'object', 'office-data.js must publish __DSH_OFFICE__');
   assert.equal(typeof office.deriveOfficeState, 'function', 'deriveOfficeState must be exported');
+  assert.equal(typeof office.buildRoster, 'function', 'buildRoster must be exported');
   return office;
 }
 
@@ -124,6 +125,55 @@ test('members: lead first, then teammates in creation order', () => {
     },
   });
   assert.deepEqual(state.agents.map((agent) => agent.name), ['Лид', 'Тиммейт 1', 'Тиммейт 2']);
+});
+
+test('buildRoster: subagentCatalog entries become teammates, helpers are skipped', () => {
+  const office = loadData();
+  const roster = office.buildRoster([
+    { id: 'sess-dev', name: 'Костя', label: 'Пишет сцену', mode: 'continuable' },
+    { id: 'sess-qa', label: 'Аня (QA)', mode: 'continuable' },
+    { id: 'sess-no-name', mode: 'continuable' },
+    { id: 'sess-helper', name: 'researcher', mode: 'one-shot' },
+    { id: 'sess-external', name: 'ext', mode: 'external' },
+    { id: 'sess-dev', name: 'Дубль', mode: 'continuable' },
+    null,
+    'junk',
+  ]);
+  assert.deepEqual(
+    roster.map((member) => [member.id, member.name, member.role, member.phase]),
+    [
+      ['sess-dev', 'Костя', 'teammate', 'active'],
+      ['sess-qa', 'Аня (QA)', 'teammate', 'active'],
+      ['sess-no-name', 'sess-no-name', 'teammate', 'active'],
+    ],
+  );
+  assert.deepEqual(office.buildRoster(undefined), []);
+  assert.deepEqual(office.buildRoster({ head: {} }), []);
+});
+
+test('members override: the roster comes from subagentCatalog, tasks from agentTeam', () => {
+  const office = loadData();
+  const members = office.buildRoster([
+    { id: 'sess-dev', name: 'Костя', mode: 'continuable' },
+    { id: 'sess-qa', name: 'Аня', mode: 'continuable' },
+    { id: 'sess-old', name: 'Боря', mode: 'continuable' },
+  ]);
+  const state = office.deriveOfficeState({
+    team: { tasks: TASKS }, // DSH 0.2.2 agentTeam: board only, no members
+    members,
+    runningSignature: '110',
+  });
+  assert.deepEqual(state.agents.map((agent) => agent.name), ['Костя', 'Аня', 'Боря']);
+  assert.deepEqual(state.agents.map((agent) => agent.status), ['running', 'running', 'inactive']);
+  assert.equal(state.agents[0].task.subject, 'Панель чата');
+  assert.equal(state.agents[1].completed, 0, 'completed tasks still resolve by owner');
+
+  const legacyPlusRoster = office.deriveOfficeState({
+    team: { members: MEMBERS, tasks: TASKS },
+    members,
+    runningSignature: '110',
+  });
+  assert.deepEqual(legacyPlusRoster.agents.map((agent) => agent.name), ['Костя', 'Аня', 'Боря']);
 });
 
 test('status: phase wins over the running flag, flag drives running/inactive', () => {

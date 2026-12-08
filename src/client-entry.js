@@ -33,14 +33,39 @@ function useAbsentSessionStatus(selector) {
 }
 
 /**
+ * Rows of the session-list snapshot. DSH 0.2.2 exposes `items`; older builds
+ * exposed `ids` + `byId`, so both shapes are tolerated.
+ */
+function sessionListRows(listSnapshot) {
+  if (Array.isArray(listSnapshot?.items)) return listSnapshot.items;
+  const ids = Array.isArray(listSnapshot?.ids) ? listSnapshot.ids : [];
+  return ids
+    .map((id) => listSnapshot?.byId?.[id])
+    .filter((row) => row !== undefined && row !== null);
+}
+
+/** One row of the session-list snapshot by session id, across both shapes. */
+function sessionRow(listSnapshot, sessionId) {
+  const direct = listSnapshot?.byId?.[sessionId];
+  if (direct !== undefined) return direct;
+  for (const row of sessionListRows(listSnapshot)) {
+    const id = row?.sessionId ?? row?.id;
+    if (id === sessionId) return row;
+  }
+  return undefined;
+}
+
+/**
  * Pick the team to visualize: the selection's lead when its team projection is
- * already attached, otherwise any session that owns an `agentTeam` projection
- * (prefer the running/newest one). Keeps the panel useful after reloads where
- * `selection` is empty or points at a session without a team.
+ * already attached, otherwise any session that owns a team (teammates in the
+ * subagent catalog, or tasks on the board; prefer the running/newest one).
+ * Keeps the panel useful after reloads where `selection` is empty or points at
+ * a session without a team.
  */
 function findLeadSessionId(selection, listSnapshot) {
   const candidate = resolveLeadSessionId(selection);
   const teamViewOf = (sessionId) => listSnapshot?.projectionsBySession?.[sessionId]?.values?.agentTeam;
+  const catalogOf = (sessionId) => listSnapshot?.projectionsBySession?.[sessionId]?.values?.subagentCatalog;
   // Every Session owns a synthetic lead-only `agentTeam` view, so presence is
   // not evidence of a team: a fallback candidate needs teammates or tasks.
   const hasRealTeam = (sessionId) => {
@@ -48,17 +73,17 @@ function findLeadSessionId(selection, listSnapshot) {
     if (view === undefined || view === null) return false;
     const members = Array.isArray(view.members) ? view.members : [];
     const tasks = Array.isArray(view.tasks) ? view.tasks : [];
-    return members.length > 1 || tasks.length > 0;
+    const catalog = catalogOf(sessionId);
+    return members.length > 1 || tasks.length > 0 || (Array.isArray(catalog) && catalog.length > 0);
   };
   // An explicit selection stays authoritative: a lead-only office is legitimate.
   if (candidate !== undefined && teamViewOf(candidate) !== undefined) return candidate;
-  const ids = Array.isArray(listSnapshot?.ids) ? listSnapshot.ids : [];
   let best;
   let bestRunning = false;
   let bestUpdatedAt = -1;
-  for (const sessionId of ids) {
-    if (!hasRealTeam(sessionId)) continue;
-    const row = listSnapshot.byId?.[sessionId];
+  for (const row of sessionListRows(listSnapshot)) {
+    const sessionId = row?.sessionId ?? row?.id;
+    if (typeof sessionId !== 'string' || !hasRealTeam(sessionId)) continue;
     const running = row?.running === true;
     const updatedAt = typeof row?.updatedAt === 'number' ? row.updatedAt : 0;
     const better = best === undefined
@@ -196,16 +221,17 @@ function resolveLeadSessionId(selection) {
   return typeof selection.sessionId === 'string' ? selection.sessionId : undefined;
 }
 
-/** Build the per-agent running signature `'0/1'` in `team.members` order. */
-function buildRunningSignature(listSnapshot, team, statusMap) {
-  if (listSnapshot === undefined || team === undefined || !Array.isArray(team.members)) return '';
-  const byId = listSnapshot.byId;
+/** Build the per-agent running signature `'0/1'` in roster order. */
+function buildRunningSignature(listSnapshot, members, statusMap) {
+  if (!Array.isArray(members) || members.length === 0) return '';
   let signature = '';
-  for (const member of team.members) {
+  for (const member of members) {
     const fromStatus = statusMap !== undefined && typeof statusMap.get === 'function'
       ? statusMap.get(member.id)?.running
       : undefined;
-    const running = fromStatus !== undefined ? fromStatus === true : byId?.[member.id]?.running === true;
+    const running = fromStatus !== undefined
+      ? fromStatus === true
+      : sessionRow(listSnapshot, member.id)?.running === true;
     signature += running ? '1' : '0';
   }
   return signature;
@@ -225,7 +251,14 @@ function OfficePage(props) {
     : listSnapshot?.projectionsBySession?.[leadSessionId]?.values;
   const team = projections?.agentTeam;
   const officeView = projections?.agentOffice;
-  const runningSignature = buildRunningSignature(listSnapshot, team, statusMap);
+  const catalog = projections?.subagentCatalog;
+  // DSH 0.2.2 moved the team roster from `agentTeam.members` to the Lead-owned
+  // `subagentCatalog`; keep the old wire view as a fallback for older builds.
+  const roster = React.useMemo(() => {
+    if (Array.isArray(catalog)) return Office.buildRoster(catalog);
+    return Array.isArray(team?.members) ? team.members : [];
+  }, [catalog, team]);
+  const runningSignature = buildRunningSignature(listSnapshot, roster, statusMap);
   const containerRef = React.useRef(null);
   const appRef = React.useRef(null);
   const lastStateRef = React.useRef(null);
@@ -235,7 +268,7 @@ function OfficePage(props) {
 
   React.useEffect(() => {
     if (leadSessionId === undefined) return;
-    if (projections !== undefined) return;
+    if (projections !== undefined && projections.subagentCatalog !== undefined) return;
     if (refreshedRef.current.has(leadSessionId)) return;
     refreshedRef.current.add(leadSessionId);
     try {
@@ -263,6 +296,7 @@ function OfficePage(props) {
   React.useEffect(() => {
     const state = Office.deriveOfficeState({
       team,
+      members: roster,
       office: officeView,
       runningSignature,
       selectedSessionId: leadSessionId,
@@ -272,7 +306,7 @@ function OfficePage(props) {
     const app = appRef.current;
     if (app === null || app === undefined) return;
     app.update(state);
-  }, [team, officeView, runningSignature, leadSessionId]);
+  }, [team, roster, officeView, runningSignature, leadSessionId]);
 
   return React.createElement('div', {
     ref: containerRef,

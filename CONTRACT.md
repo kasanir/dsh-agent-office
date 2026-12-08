@@ -63,17 +63,35 @@ type OfficeMessage = {
 }
 ```
 
-### Готовая проекция `agentTeam` (уже есть в DSH, читается как есть)
+### Готовые проекции DSH (читаются как есть)
+
+`agentTeam` (DSH 0.2.2+, доска задач; ростера в ней больше нет):
 
 ```ts
 type TeamView = {
-  members: { id, name, role: 'lead'|'teammate', phase: 'provisioning'|'active'|'failed', error?: string }[]
   tasks: { id, revision, subject, description, status: 'pending'|'in_progress'|'completed',
            blockedBy: string[], writeScopes: string[], ownerName?: string, ready: boolean,
            writeScopeWarnings: string[] }[]
   failure?: string
 }
 ```
+
+Ростер в 0.2.2 — `subagentCatalog` лида (wire-view, массив):
+
+```ts
+type CatalogEntry = {
+  id: string
+  createdAt: number
+  mode: 'continuable'|'one-shot'|'external'|'unknown'
+  label?: string
+  name?: string
+}
+```
+
+`O.buildRoster(catalog)` превращает его в участников офиса: `name` берётся из `name` → `label` → id,
+`mode: 'one-shot'|'external'` пропускается (это не тиммейты), остальные получают роль `teammate`.
+Для DSH ≤ 0.2.1 совместимость сохранена: если `subagentCatalog` нет, `deriveOfficeState` читает
+`team.members` (там поля `{ id, name, role, phase, error? }`).
 
 ### Нормализованное состояние для сцены и UI (`deriveOfficeState`)
 
@@ -165,9 +183,10 @@ hitTest(world, x, y), worldToScreen(...), clampBubbleText(text, max), classifyAc
 
 ```js
 // office-data.js
-O.deriveOfficeState({ team, office, runningSignature, selectedSessionId, now }) -> OfficeState
-//   team/office — проекции или undefined; runningSignature — строка '0/1' по агентам в том же порядке,
-//   что members в team (0 = не running, 1 = running); undefined-tolerant.
+O.buildRoster(subagentCatalog) -> { id, name, role: 'teammate', phase: 'active' }[]
+O.deriveOfficeState({ team, members, office, runningSignature, selectedSessionId, now }) -> OfficeState
+//   team/office — проекции или undefined; members — ростер (buildRoster(catalog) или legacy team.members);
+//   runningSignature — строка '0/1' по членам ростера (0 = не running, 1 = running); undefined-tolerant.
 
 // office-app.js — vanilla DOM, без React
 O.createOfficeApp(container, {

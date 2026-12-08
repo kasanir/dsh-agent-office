@@ -12,8 +12,6 @@ reads the session projections DSH already produces and draws them.
 
 ![The same team in the light theme](docs/screenshots/office-panel-light.png)
 
-![Close-up: an agent at a desk, seen from behind](docs/screenshots/seat-pod-dark.png)
-
 > Screenshots come from the plugin's own preview harness (`harness/preview.html`) running the same page,
 > panels and scene code the plugin mounts in DSH, fed with demo data.
 
@@ -70,7 +68,8 @@ it is missing and verifies the result. `--manual` and `--manual-uninstall` cover
 ```
 Lead session log ──► sessionProjections ──► snapshot ──► ctx.sessions.list (browser)
   team/message/queued   agentOffice (this plugin)        │
-  team/task, member     agentTeam (stock DSH)            ▼
+  team/task             agentTeam (stock DSH)            │
+  subagent/catalog      subagentCatalog (stock DSH)      ▼
                                             React wrapper main/office
                                                    │ deriveOfficeState()
                                                    ▼
@@ -89,13 +88,15 @@ Lead session log ──► sessionProjections ──► snapshot ──► ctx.s
 
 ## Limitations
 
-- Agent Teams is experimental: the `agentTeam` wire view may change. The adjustments are localized in
-  `office-data.js`.
-- The chat shows messages **between team members** (`send_message`), not the transcripts of their own
-  conversations.
+- Agent Teams is experimental: DSH **0.2.2** moved the roster out of `agentTeam.members` into the Lead's
+  `subagentCatalog`. The office reads the catalog and keeps the legacy `team.members` path as a fallback;
+  the adjustments are localized in `office-data.js`.
+- The chat is built from historical `team/message/queued` events, not the transcripts of the agents' own
+  conversations. Fresh `send_message` deliveries use the target Agent inbox, so they may not reach the feed.
 - A message's `at` is an event number rather than a timestamp, so the feed is ordered but shows no times
   (only a "now" marker on the latest message).
-- The agent card may lack a model, because `agentTeam` does not expose it in its wire view.
+- The agent card may lack a model, because neither `agentTeam` nor `subagentCatalog` exposes it in its
+  wire view.
 - The unread marker is a heuristic (incoming messages after the agent's last reply) and is not persisted.
 
 ## Development
@@ -107,8 +108,9 @@ node --check lib/client.js
 node tools/boot-check.mjs  # end-to-end: compose a throwaway DSH home, boot it, fetch the bundle
 ```
 
-The 82 tests cover the projection, the scene model, walking directions, A\* routing and approach slots,
-seat geometry, interaction pacing, z-order and the static cache, label placement and renderer smoke tests.
+The 84 tests cover the projection, the roster from `subagentCatalog`, the scene model, walking directions,
+A\* routing and approach slots, seat geometry, interaction pacing, z-order and the static cache, label
+placement and renderer smoke tests.
 The boot check passes 10/10 on `0.2.2-rc.5`.
 
 ## License
@@ -172,11 +174,13 @@ dsh plugin --profile desktop add github:kasanir/dsh-agent-office
 
 ### Ограничения
 
-- Agent Teams экспериментален: wire-view `agentTeam` может измениться, правки локализованы в
-  `office-data.js`.
-- Чат — это сообщения **между участниками команды** (`send_message`), а не транскрипты их бесед.
+- Agent Teams экспериментален: в DSH **0.2.2** ростер переехал из `agentTeam.members` в
+  `subagentCatalog` лида. Офис читает каталог, а старый `team.members` оставлен фолбэком; правки
+  локализованы в `office-data.js`.
+- Чат строится на исторических событиях `team/message/queued`, а не на транскриптах бесед агентов.
+  Свежие доставки `send_message` идут в inbox целевого агента и могут не попасть в ленту.
 - `at` у сообщений — номер события в логе, а не время: лента сортируется по нему, время не показывается.
-- В карточке агента может не быть модели: `agentTeam` не отдаёт её в wire-view.
+- В карточке агента может не быть модели: ни `agentTeam`, ни `subagentCatalog` не отдают её в wire-view.
 - Индикатор непрочитанного — эвристика, не персистится.
 
 ### Разработка
@@ -188,8 +192,9 @@ node --check lib/client.js
 node tools/boot-check.mjs  # сквозная проверка на временном DSH_HOME
 ```
 
-82 теста покрывают проекцию, модель сцены, направления ходьбы, A\*-навигацию и подход-слоты, геометрию
-посадки, темп взаимодействий, z-order и статический кеш, расстановку подписей и smoke-тесты рендерера.
+84 теста покрывают проекцию, ростер из `subagentCatalog`, модель сцены, направления ходьбы,
+A\*-навигацию и подход-слоты, геометрию посадки, темп взаимодействий, z-order и статический кеш,
+расстановку подписей и smoke-тесты рендерера.
 Boot-check проходит 10/10 на `0.2.2-rc.5`.
 
 ### Лицензия

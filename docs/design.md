@@ -22,9 +22,9 @@ DSH уже умеет вести Agent Teams: лид, именованные т�
   (ни одного внешнего ассета), цвета берутся из переменных темы DSH. 1–16 агентов.
 - **Данные**: только существующие каналы DSH. Host-половина регистрирует session-проекцию
   `agentOffice`, складывающую переписку команды из `team/message/queued`-событий лога лида в
-  wire-view (последние 100 сообщений). Клиент читает `agentTeam` (ростер + доска, уже есть в DSH),
-  `agentOffice` (чат) и live-статусы сессий из `ctx.sessions.list`. Никаких новых сетевых вызовов,
-  записей на диск или фоновых процессов.
+  wire-view (последние 100 сообщений). Клиент читает `agentTeam` (доска задач), `subagentCatalog`
+  (ростер команды), `agentOffice` (чат) и live-статусы сессий из `ctx.sessions.list`. Никаких новых
+  сетевых вызовов, записей на диск или фоновых процессов.
 - **UI-слой**: vanilla DOM. React используется только как тонкая обёртка слота: подписка на
   stores → нормализация → `app.update(state)`. Благодаря этому вся страница (сцена + панели)
   запускается в автономном превью без React и без установки плагина.
@@ -37,7 +37,8 @@ DSH уже умеет вести Agent Teams: лид, именованные т�
               Host (Node, плагин в профиле)              Browser (Web GUI)
   Lead session log ──► sessionProjections ──► snapshot ──► ctx.sessions.list
    team/message/queued   agentOffice (наш юнит)              │ projectionsBySession[lead].values
-   team/task, member     ── roster/tasks: agentTeam (штатный) │
+   team/task             ── tasks: agentTeam (штатный)       │
+   subagent/catalog      ── roster: subagentCatalog (штатный)│
                                                              ▼
                                               React wrapper слота main/office
                                                      │ deriveOfficeState()
@@ -66,12 +67,15 @@ DSH уже умеет вести Agent Teams: лид, именованные т�
 
 ## Поток данных
 
-1. Люди и задачи: `agentTeam` — штатная проекция Agent Teams (wire-view: `members`, `tasks`).
+1. Люди и задачи: `subagentCatalog` — штатный ростер Agent Teams (wire-view: записи
+   `{ id, name?, label?, mode }`), `agentTeam` — доска задач (`tasks`). В DSH ≤ 0.2.1 ростер
+   приходил в `agentTeam.members`; этот путь оставлен фолбэком.
 2. Переписка: `agentOffice` — наша проекция. `apply(state, event)` реагирует только на
    `team/message/queued` (version 2), вытаскивает текст из content-блоков, обрезает до 1500
    символов и хранит последние 100. Для остальных событий возвращается тот же state reference,
    поэтому реестр проекций не публикует изменений впустую.
-3. Running-статусы: `ctx.sessions.list.getSnapshot().byId[sessionId].running`.
+3. Running-статусы: `ctx.sessions.list.getSnapshot().items[]` (DSH 0.2.2+) или `byId[sessionId]`
+   (старые сборки); при наличии `useSessionStatus` он приоритетнее.
 4. Текущая сессия: `ctx.uiWorkspace.selection` (`sessionId` + `subagentAddress`); если открыт
    тиммейт — визуализируется команда его лида (`subagentAddress.parentSessionId`).
 5. `deriveOfficeState` детерминированно нормализует всё в `OfficeState` (см. CONTRACT.md):

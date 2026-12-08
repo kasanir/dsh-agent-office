@@ -1,6 +1,6 @@
 {
   "name": "dsh-agent-office",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Animated pixel-art office for DeepSeek Harness Agent Teams: live task board, agent chat, and what every agent is doing.",
   "keywords": [
     "dsh-plugin",

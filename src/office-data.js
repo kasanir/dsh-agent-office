@@ -2,13 +2,17 @@
 /*
  * dsh-agent-office — browser half.
  *
- * `O.deriveOfficeState({ team, office, runningSignature, selectedSessionId, now })`
+ * `O.deriveOfficeState({ team, members, office, runningSignature, selectedSessionId, now })`
  * merges the host projections into the "office state" that both the pixel scene
  * and the DOM panels consume:
  *
- *   team    — the stock `agentTeam` wire view (roster + task board);
+ *   team    — the stock `agentTeam` wire view (task board; DSH ≥ 0.2.2 no longer
+ *             carries a roster in it);
+ *   members — the roster: `O.buildRoster(subagentCatalog)` or any
+ *             `{ id, name, role, phase }[]`; legacy callers may omit it and let
+ *             `team.members` (DSH ≤ 0.2.1) supply the roster;
  *   office  — our `agentOffice` wire view (the Lead-session team chat);
- *   runningSignature — '0'/'1' per agent, in `team.members` order;
+ *   runningSignature — '0'/'1' per agent, in roster order;
  *   selectedSessionId / selectedAgentId — optional initial selection.
  *
  * The function is total (every input may be missing/partial) and pure: it never
@@ -75,13 +79,20 @@
   }
 
   /**
-   * Normalize `team.members` into the internal roster.
-   * Lead first, then teammates in creation order; ids made unique (DOM keys).
-   * @param team - wire view or undefined.
+   * Normalize a roster into the internal member shape.
+   *
+   * Prefers the explicit `members` input (built from `subagentCatalog` by
+   * `buildRoster`) and falls back to `team.members` for the legacy `agentTeam`
+   * wire view. Lead first, then teammates in source order; ids made unique
+   * (DOM keys).
+   * @param team - `agentTeam` wire view or undefined.
+   * @param supplied - optional roster override (array of raw member records).
    * @returns internal members (with source index for the running signature).
    */
-  function normalizeMembers(team) {
-    const raw = isRecord(team) ? list(team.members) : [];
+  function normalizeMembers(team, supplied) {
+    const raw = Array.isArray(supplied)
+      ? supplied
+      : isRecord(team) ? list(team.members) : [];
     const usedIds = Object.create(null);
     const members = [];
     for (let index = 0; index < raw.length; index += 1) {
@@ -114,6 +125,39 @@
     const leads = members.filter((member) => member.role === 'lead');
     const teammates = members.filter((member) => member.role !== 'lead');
     return leads.concat(teammates);
+  }
+
+  /**
+   * Build the office roster from the Lead Session's `subagentCatalog` wire view.
+   *
+   * DSH 0.2.2 moved the Agent Teams roster out of `agentTeam` into the
+   * Lead-owned subagent catalog; each entry carries `{ id, name?, label?,
+   * mode?, createdAt }`. Continuable entries are the teammates the office
+   * visualizes. One-shot research children and external agents are not Team
+   * members, so they are skipped; unknown legacy modes stay included.
+   * @param catalog - `subagentCatalog` wire view (array) or undefined.
+   * @returns raw member records accepted by `normalizeMembers`/`deriveOfficeState`.
+   */
+  function buildRoster(catalog) {
+    const raw = list(catalog);
+    const used = Object.create(null);
+    const roster = [];
+    for (const entry of raw) {
+      if (!isRecord(entry)) continue;
+      const rawId = trimmed(entry.id) || trimmed(entry.childId);
+      if (rawId === undefined || used[rawId] === true) continue;
+      const mode = trimmed(entry.mode);
+      if (mode === 'one-shot' || mode === 'external') continue;
+      used[rawId] = true;
+      const name = trimmed(entry.name) || trimmed(entry.label) || rawId;
+      roster.push({
+        id: rawId,
+        name,
+        role: 'teammate',
+        phase: 'active',
+      });
+    }
+    return roster;
   }
 
   /**
@@ -471,8 +515,8 @@
 
   /**
    * Derive the normalized office state.
-   * @param input - `{ team, office, runningSignature, selectedSessionId,
-   *   selectedAgentId, now }`; every field is optional.
+   * @param input - `{ team, members, office, runningSignature,
+   *   selectedSessionId, selectedAgentId, now }`; every field is optional.
    * @returns OfficeState — always a fresh, fully populated object.
    */
   function deriveOfficeState(input) {
@@ -480,7 +524,7 @@
     const team = isRecord(params.team) ? params.team : undefined;
     const office = isRecord(params.office) ? params.office : (Array.isArray(params.office) ? params.office : undefined);
 
-    const members = normalizeMembers(team);
+    const members = normalizeMembers(team, params.members);
     const flags = parseRunningSignature(params.runningSignature, members);
     const ownerIndex = buildOwnerIndex(members);
     const tasksInternal = normalizeTasks(team, ownerIndex);
@@ -523,5 +567,6 @@
     return state;
   }
 
+  O.buildRoster = buildRoster;
   O.deriveOfficeState = deriveOfficeState;
 })();
