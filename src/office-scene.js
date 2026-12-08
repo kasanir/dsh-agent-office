@@ -53,8 +53,21 @@
   }
 
   // ---------------------------------------------------------------- color math
+  // The palette is a small set of constant strings, but the art pass asks for
+  // thousands of parsed/alpha-blended colours per repaint. Memoise the parse so
+  // the regex work happens once per distinct colour instead of once per pixel
+  // batch. Invalid inputs cache as null too.
+  const COLOR_CACHE = new Map();
   function parseColor(input) {
     if (typeof input !== 'string') return null;
+    const cached = COLOR_CACHE.get(input);
+    if (cached !== undefined) return cached;
+    const parsed = parseColorRaw(input);
+    if (COLOR_CACHE.size >= 512) COLOR_CACHE.clear();
+    COLOR_CACHE.set(input, parsed);
+    return parsed;
+  }
+  function parseColorRaw(input) {
     const s = input.trim();
     if (!s) return null;
     if (s.charAt(0) === '#') {
@@ -103,8 +116,11 @@
   function alpha(c, a) {
     const p = parseColor(c);
     if (!p) return c;
-    p.a = clamp((p.a === undefined ? 1 : p.a) * num(a, 1), 0, 1);
-    return fmtColor(p);
+    // never mutate the parsed colour: parseColor now hands out cached objects
+    return fmtColor({
+      r: p.r, g: p.g, b: p.b,
+      a: clamp((p.a === undefined ? 1 : p.a) * num(a, 1), 0, 1),
+    });
   }
   function luminance(c) {
     const p = parseColor(c);
@@ -309,13 +325,20 @@
     return lines;
   }
 
+  let lastTimeInfoKey = null;
+  let lastTimeInfo = null;
   function timeInfo(realTime) {
-    const d = new Date(num(realTime, Date.now()));
+    const ms = num(realTime, Date.now());
+    const key = Math.floor(ms / 1000);
+    if (lastTimeInfo !== null && lastTimeInfoKey === key) return lastTimeInfo;
+    const d = new Date(ms);
     const hour = d.getHours() + d.getMinutes() / 60;
     let phase = 'day';
     if (hour < 5.5 || hour >= 21) phase = 'night';
     else if (hour < 7.5 || hour >= 18.5) phase = 'dusk';
-    return { hour: hour, phase: phase, date: d };
+    lastTimeInfoKey = key;
+    lastTimeInfo = { hour: hour, phase: phase, date: d };
+    return lastTimeInfo;
   }
 
   function skyColors(pal, ti) {
@@ -375,6 +398,18 @@
   function drawFloor(a, pal, world) {
     const F = world.layout.floor;
     R(a, 0, 0, W, H, pal.bg);
+    // loop-invariant colours: parsing/formatting once per repaint, not per tile
+    const carpetLine = alpha(pal.floorLine, 0.22);
+    const carpetDot = alpha(pal.bubbleBg, 0.03);
+    const plankTop = alpha(pal.bubbleBg, 0.035);
+    const plankSeam = alpha(pal.plankLine, 0.55);
+    const plankJoint = alpha(pal.plankLine, 0.4);
+    const aisleLine = alpha(pal.bubbleBg, 0.05);
+    const tileHi = shade(pal.tile, 0.03);
+    const tileLo = shade(pal.tile, -0.02);
+    const tileGrid = alpha(pal.tileLine, 0.45);
+    const meetingWash = alpha(pal.carpetAlt, 0.35);
+    const meetingWeave = alpha(pal.carpetAlt, 0.22);
     // ---- base carpet everywhere: soft 24px weave, no 1px noise
     R(a, F.x, F.y, F.w, F.h, pal.carpet);
     const TS = 24;
@@ -385,8 +420,8 @@
         // 2x2 weave dots, dithered
         const dx = tx + (odd ? 6 : 16);
         const dy = ty + (odd ? 14 : 5);
-        R(a, dx, dy, 2, 2, alpha(pal.floorLine, 0.22));
-        R(a, dx + 8, dy + 8, 2, 2, alpha(pal.bubbleBg, 0.03));
+        R(a, dx, dy, 2, 2, carpetLine);
+        R(a, dx + 8, dy + 8, 2, 2, carpetDot);
       }
     }
 
@@ -394,11 +429,11 @@
     const PA = { x: 344, y: 146, w: 892, h: 448 };
     R(a, PA.x, PA.y, PA.w, PA.h, pal.plank);
     for (let y = PA.y, row = 0; y < PA.y + PA.h; y += 14, row++) {
-      R(a, PA.x, y, PA.w, 2, alpha(pal.bubbleBg, 0.035));
-      R(a, PA.x, y + 13, PA.w, 1, alpha(pal.plankLine, 0.55));
+      R(a, PA.x, y, PA.w, 2, plankTop);
+      R(a, PA.x, y + 13, PA.w, 1, plankSeam);
       const off = (row % 2) * 68;
       for (let x = PA.x - off; x < PA.x + PA.w; x += 136) {
-        R(a, x, y + 2, 1, 11, alpha(pal.plankLine, 0.4));
+        R(a, x, y + 2, 1, 11, plankJoint);
       }
     }
     // 1px lighter aisle bands: the walkways read as separate from the desk floor
@@ -407,7 +442,7 @@
       const aisleY = pods[r].y + 152;
       if (aisleY > PA.y + 8 && aisleY < PA.y + PA.h - 8) {
         R(a, PA.x + 4, aisleY, PA.w - 8, 1, pal.aisleBand);
-        R(a, PA.x + 4, aisleY + 1, PA.w - 8, 1, alpha(pal.bubbleBg, 0.05));
+        R(a, PA.x + 4, aisleY + 1, PA.w - 8, 1, aisleLine);
       }
     }
     R(a, PA.x + 1, PA.y + 2, 1, PA.h - 4, pal.aisleBand);
@@ -425,9 +460,9 @@
       for (let y = r.y; y < r.y + r.h; y += 20) {
         for (let x = r.x; x < r.x + r.w; x += 20) {
           const alt = (((x - r.x) / 20) + ((y - r.y) / 20)) % 2 === 0;
-          R(a, x + 1, y + 1, 18, 18, alt ? shade(pal.tile, 0.03) : shade(pal.tile, -0.02));
-          R(a, x, y, 20, 1, alpha(pal.tileLine, 0.45));
-          R(a, x, y, 1, 20, alpha(pal.tileLine, 0.45));
+          R(a, x + 1, y + 1, 18, 18, alt ? tileHi : tileLo);
+          R(a, x, y, 20, 1, tileGrid);
+          R(a, x, y, 1, 20, tileGrid);
         }
       }
       R(a, r.x, r.y, r.w, 2, alpha(pal.shadow, 0.3));
@@ -439,10 +474,10 @@
       const r = M.rect;
       R(a, r.x, r.y, r.w, r.h, mix(pal.carpet, pal.chair, 0.3));
       for (let y = r.y + 2; y < r.y + r.h; y += 8) {
-        R(a, r.x + 2, y, r.w - 4, 1, alpha(pal.carpetAlt, 0.35));
+        R(a, r.x + 2, y, r.w - 4, 1, meetingWash);
       }
       for (let x = r.x + 2; x < r.x + r.w; x += 8) {
-        R(a, x, r.y + 2, 1, r.h - 4, alpha(pal.carpetAlt, 0.22));
+        R(a, x, r.y + 2, 1, r.h - 4, meetingWeave);
       }
     }
 
@@ -1782,19 +1817,6 @@
     }
   }
 
-
-  function clamp01(v) {
-    return clamp(num(v, 0), 0, 1);
-  }
-
-  function drawPlants(a, pal, world, time) {
-    const list = world.layout.plants || [];
-    for (let i = 0; i < list.length; i++) {
-      const p = list[i];
-      drawPlant(a, pal, p.x, p.y, p.size, p.seed, time);
-    }
-  }
-
   // ============================================================ Z-ORDER CONTRACT
   // One documented order for the whole art layer (back -> front):
   //   1. floor base + zone floors + runners
@@ -1937,14 +1959,8 @@
     // tall wall bookcase on the left
     drawVerticalShelf(a, pal, o.shelf, time);
     drawFloorLamp(a, pal, o.floorLamp, time);
-    // coffee machine on the lead credenza
-    R(a, 250, 284, 12, 16, pal.metalDark);
-    R(a, 251, 285, 10, 5, pal.screenOff);
-    R(a, 252, 286, 3, 2, pal.ok);
-    // planner on the glass wall + a small guest chair
-    R(a, 250, 250, 34, 26, alpha(pal.bubbleBg, 0.9));
-    R(a, 250, 250, 34, 3, pal.accent);
-    for (let i = 0; i < 3; i++) R(a, 253, 257 + i * 5, 26 - i * 6, 2, alpha(pal.textDim, 0.5));
+    // legacy props (paper "planner", fake coffee machine) removed: they floated
+    // between the desk and the rug and had no layout rect or obstacle
     void time;
   }
 
@@ -2322,14 +2338,18 @@
       R(a, p.x - 1, p.y, 2, 2, alpha(pal.accent, 0.5 + 0.3 * k));
       R(a, p.x + Math.round(Math.cos(num(world.time, 0) * 1.4 + i) * 7), p.y + 2 + Math.round(Math.sin(num(world.time, 0) * 1.4 + i) * 3), 2, 2, alpha(pal.accent, 0.35));
     }
-    drawPlant(a, pal, m.rect.x + m.rect.w - 30, m.rect.y + m.rect.h - 24, 16, 44, num(world.time, 0));
-    // flip-chart notes next to the table
-    R(a, 942, 700, 22, 30, pal.wallTrim);
-    R(a, 944, 702, 18, 26, pal.bubbleBg);
-    R(a, 946, 705, 14, 3, alpha(pal.accent, 0.85));
-    R(a, 946, 710, 10, 3, alpha(pal.warn, 0.85));
-    R(a, 946, 715, 12, 3, alpha(pal.ok, 0.75));
-    R(a, 942, 730, 22, 3, pal.metalDark);
+    // the corner plant comes from layout.plants (1188,706) with its own obstacle
+    // flip-chart in the free top-left corner (provisioning pads sit at the
+    // bottom-left); it has its own layout rect and obstacle
+    const fc = m.flipchart;
+    if (fc) {
+      R(a, fc.x, fc.y, fc.w, fc.h, pal.wallTrim);
+      R(a, fc.x + 2, fc.y + 2, fc.w - 4, fc.h - 4, pal.bubbleBg);
+      R(a, fc.x + 4, fc.y + 5, fc.w - 8, 3, alpha(pal.accent, 0.85));
+      R(a, fc.x + 4, fc.y + 10, fc.w - 12, 3, alpha(pal.warn, 0.85));
+      R(a, fc.x + 4, fc.y + 15, fc.w - 10, 3, alpha(pal.ok, 0.75));
+      R(a, fc.x, fc.y + fc.h, fc.w, 3, pal.metalDark);
+    }
   }
 
   // ------------------------------------------------------------ service zone

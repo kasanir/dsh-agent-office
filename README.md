@@ -8,12 +8,12 @@ teammates sit at desks, type, walk to each other with messages, and the task boa
 The plugin writes nothing to disk, makes no network calls and does not change how the team works: it only
 reads the session projections DSH already produces and draws them.
 
-![The office panel with eight agents working, dark theme](docs/screenshots/office-panel-dark.png)
+![The office scene with eight agents working, dark theme](docs/screenshots/office-scene-dark.png)
 
-![The same team in the light theme](docs/screenshots/office-panel-light.png)
+![The same team in the light theme](docs/screenshots/office-scene-light.png)
 
-> Screenshots come from the plugin's own preview harness (`harness/preview.html`) running the same page,
-> panels and scene code the plugin mounts in DSH, fed with demo data.
+> Scene screenshots are rendered from the plugin's own scene code with the preview-harness demo data;
+> the live page mounts the same canvas inside the DSH panel.
 
 ## What you get
 
@@ -21,7 +21,8 @@ reads the session projections DSH already produces and draws them.
   teammate pods with fabric screens, a kitchen with a coffee machine and a bar, a lounge, a meeting room,
   a back office, a window wall with parallax clouds, a clock and the task board. Floors are zoned (carpet,
   wood, tile), lamps cast light pools, dust drifts in the window beam. Everything is procedural, no assets,
-  1–16 agents, and the layout adapts: a small team leaves room for a reading nook and a huddle zone.
+  1–16 agents, and the layout adapts: a small team leaves room for a support nook and a huddle zone;
+  before the first teammate arrives the pod area becomes a reading room.
 - **Movement** — agents walk in four directions and leave the chair at the desk; routing is **A\*** over a
   walkability grid, going around furniture and walls, taking approach slots, queueing instead of overlapping
   (routes are cached and replanned only for a new target).
@@ -108,7 +109,7 @@ node --check lib/client.js
 node tools/boot-check.mjs  # end-to-end: compose a throwaway DSH home, boot it, fetch the bundle
 ```
 
-The 84 tests cover the projection, the roster from `subagentCatalog`, the scene model, walking directions,
+The 87 tests cover the projection, the roster from `subagentCatalog`, the scene model, walking directions,
 A\* routing and approach slots, seat geometry, interaction pacing, z-order and the static cache, label
 placement and renderer smoke tests.
 The boot check passes 10/10 on `0.2.2-rc.5`.
@@ -132,7 +133,8 @@ GUI, где лид и тиммейты сидят за столами, печа�
   тиммейтов с тканевыми экранами, кухня с кофемашиной и баром, лаунж, переговорка, back-office, стена с
   окном (параллакс облаков, жалюзи, шторы), часы, постеры и живая доска задач. Полы зонированы, лампы
   дают световые пятна, в луче окна видны пылинки. Всё процедурно, без ассетов, 1–16 агентов; при
-  маленькой команде освободившееся место занимают читальный уголок и хаддл-зона.
+  маленькой команде освободившееся место занимают support-нук и хаддл-зона, а пока тиммейтов нет — поды
+  становятся читальным уголком.
 - **Движение** — направленная ходьба (спереди, со спины, профиль с зеркалированием), кресло остаётся у
   стола, когда агент уходит; **A\*-навигация** по сетке проходимости — агенты обходят мебель и стены,
   занимают подход-слоты, ждут в очереди и не стакаются.
@@ -192,7 +194,7 @@ node --check lib/client.js
 node tools/boot-check.mjs  # сквозная проверка на временном DSH_HOME
 ```
 
-84 теста покрывают проекцию, ростер из `subagentCatalog`, модель сцены, направления ходьбы,
+87 тестов покрывают проекцию, ростер из `subagentCatalog`, модель сцены, направления ходьбы,
 A\*-навигацию и подход-слоты, геометрию посадки, темп взаимодействий, z-order и статический кеш,
 расстановку подписей и smoke-тесты рендерера.
 Boot-check проходит 10/10 на `0.2.2-rc.5`.

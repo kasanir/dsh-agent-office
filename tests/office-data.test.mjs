@@ -151,6 +151,21 @@ test('buildRoster: subagentCatalog entries become teammates, helpers are skipped
   assert.deepEqual(office.buildRoster({ head: {} }), []);
 });
 
+test('capacity: the office roster stops at 16 agents (lead desk + 15 pods)', () => {
+  const office = loadData();
+  const catalog = Array.from({ length: 24 }, (_, i) => ({ id: 'sess-' + i, name: 'A' + i, mode: 'continuable' }));
+  const roster = office.buildRoster(catalog);
+  assert.equal(roster.length, 16, 'buildRoster caps the catalog at the scene capacity');
+  const state = office.deriveOfficeState({ members: roster, runningSignature: '1'.repeat(roster.length) });
+  assert.equal(state.agents.length, 16, 'the derived state never exceeds 16 agents');
+  // legacy team.members (lead + teammates) is capped too, lead first
+  const members = [{ id: 'lead', name: 'Lead', role: 'lead' }]
+    .concat(Array.from({ length: 20 }, (_, i) => ({ id: 'm' + i, name: 'M' + i, role: 'teammate' })));
+  const legacy = office.deriveOfficeState({ team: { members: members } });
+  assert.equal(legacy.agents.length, 16, 'legacy roster capped');
+  assert.equal(legacy.agents[0].role, 'lead', 'the lead stays in the first slot');
+});
+
 test('members override: the roster comes from subagentCatalog, tasks from agentTeam', () => {
   const office = loadData();
   const members = office.buildRoster([

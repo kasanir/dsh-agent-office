@@ -913,6 +913,89 @@ test('composition: desks and dividers live inside the pod grid and never overlap
   }
 });
 
+test('composition: furniture never stacks on furniture (rugs, right nook, sideboard, espresso machine)', () => {
+  const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  for (let n = 0; n <= 16; n++) {
+    const L = M.layoutWorld(n === 0 ? [] : makeAgents(n));
+    // rugs are one floor layer: a carpet must never be laid on another carpet
+    for (let i = 0; i < L.rugs.length; i++) {
+      for (let j = i + 1; j < L.rugs.length; j++) {
+        assert.equal(overlap(L.rugs[i], L.rugs[j]), false,
+          'rug at ' + L.rugs[i].x + ',' + L.rugs[i].y + ' does not overlap rug at ' + L.rugs[j].x + ',' + L.rugs[j].y + ' (n=' + n + ')');
+      }
+    }
+    // the right-hand nook (rug, chairs, table, lamp, art, plant) stays out of the meeting room
+    const meeting = L.meeting.rect;
+    for (const part of (L.support ? L.support.parts : [])) {
+      const boxes = [];
+      if (part.rect) boxes.push(part.rect);
+      if (part.rug) boxes.push(part.rug);
+      if (part.plant) boxes.push({ x: part.plant.x, y: part.plant.y, w: part.plant.size, h: part.plant.size });
+      if (part.chairA) boxes.push(part.chairA, part.table, part.chairB);
+      for (const box of boxes) {
+        assert.equal(overlap(box, meeting), false, 'support ' + part.kind + ' stays out of the meeting room (n=' + n + ')');
+      }
+    }
+    // the lounge sideboard sits next to the sofa, never through its back or arm
+    assert.equal(overlap(L.lounge.console, L.lounge.sofa), false, 'console clear of the sofa back (n=' + n + ')');
+    assert.equal(overlap(L.lounge.console, L.lounge.sofaL), false, 'console clear of the sofa arm (n=' + n + ')');
+    // the espresso machine stands on the counter, below the wall-cabinet doors
+    assert.ok(L.kitchen.coffeeMachine.y >= L.kitchen.back.y + 18, 'coffee machine below the wall cabinets (n=' + n + ')');
+  }
+});
+
+test('composition: walk spots, pads and drawn props agree with the obstacle map', () => {
+  const solid = (L, x, y) => M.pointBlocked(L, x, y, 0);
+  const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  for (let n = 0; n <= 16; n++) {
+    const L = M.layoutWorld(n === 0 ? [] : makeAgents(n));
+    for (const s of L.walkSpots) {
+      assert.equal(solid(L, s.x, s.y), false, 'walk spot ' + s.x + ',' + s.y + ' is outside furniture (n=' + n + ')');
+    }
+    for (const p of L.padSlots) {
+      assert.equal(solid(L, p.x, p.y), false, 'provisioning pad ' + p.x + ',' + p.y + ' is walkable (n=' + n + ')');
+    }
+    // wall screen and flip-chart are real objects, not walk-through paint
+    const screen = L.meeting.screen;
+    assert.equal(solid(L, screen.x + screen.w / 2, screen.y + screen.h / 2), true, 'meeting screen is solid (n=' + n + ')');
+    const fc = L.meeting.flipchart;
+    assert.equal(solid(L, fc.x + fc.w / 2, fc.y + fc.h / 2), true, 'flip-chart is solid (n=' + n + ')');
+    assert.equal(overlaps(fc, L.meeting.rect), true, 'flip-chart stays inside the meeting room (n=' + n + ')');
+    for (const p of L.padSlots) {
+      const padBox = { x: p.x - 10, y: p.y - 4, w: 20, h: 8 };
+      assert.equal(overlaps(fc, padBox), false, 'flip-chart leaves provisioning pad ' + p.x + ',' + p.y + ' free (n=' + n + ')');
+    }
+    // every drawn support prop is solid
+    for (const part of (L.support ? L.support.parts : [])) {
+      if (part.kind === 'lamp' || part.kind === 'leaningart') {
+        assert.equal(solid(L, part.rect.x + part.rect.w / 2, part.rect.y + part.rect.h / 2), true,
+          'support ' + part.kind + ' has an obstacle (n=' + n + ')');
+      }
+      if (part.kind === 'plant') {
+        assert.equal(solid(L, part.plant.x + part.plant.size * 0.5, part.plant.y + part.plant.size * 0.6), true,
+          'support plant has an obstacle (n=' + n + ')');
+      }
+    }
+    // counter appliances (and their props) stay on the counter
+    const counter = L.kitchen.counter;
+    for (const key of ['kettle', 'microwave', 'sink', 'cupShelf']) {
+      const r = L.kitchen[key];
+      assert.ok(r.x >= counter.x && r.x + r.w <= counter.x + counter.w, key + ' inside counter width (n=' + n + ')');
+      assert.ok(r.y >= counter.y && r.y + r.h <= counter.y + counter.h, key + ' inside counter depth (n=' + n + ')');
+    }
+    const cm = L.kitchen.coffeeMachine;
+    assert.ok(cm.x >= counter.x && cm.x + cm.w <= counter.x + counter.w, 'espresso machine inside counter width (n=' + n + ')');
+    assert.ok(cm.y + cm.h <= counter.y + counter.h, 'espresso machine stands on the counter (n=' + n + ')');
+    assert.ok(L.kitchen.cupShelf.x + L.kitchen.cupShelf.w <= counter.x + counter.w, 'cup shelf fits the counter (n=' + n + ')');
+    // cartons sit on the floor, not inside the filing cabinet
+    for (const b of L.boxes) {
+      for (const key of ['cabinets', 'archive', 'printer', 'rack2', 'cart']) {
+        assert.equal(overlaps(b, L[key]), false, 'carton clear of ' + key + ' (n=' + n + ')');
+      }
+    }
+  }
+});
+
 test('composition: every art prop has a matching walkable spot and real A* path', () => {
   for (const n of [1, 4, 8, 16]) {
     const world = M.createWorld(makeState({ agents: makeAgents(n) }));

@@ -32,6 +32,8 @@
   const REMOVED_STATUSES = ['deleted', 'removed', 'cancelled', 'canceled'];
   /** Member phases from the `agentTeam` wire view. */
   const MEMBER_PHASES = ['provisioning', 'active', 'failed'];
+  /** Scene capacity: one lead desk + the 5x3 pod grid (see office-model GRID). */
+  const AGENT_CAP = 16;
 
   const has = (value) => value !== undefined && value !== null;
   const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -124,7 +126,8 @@
     }
     const leads = members.filter((member) => member.role === 'lead');
     const teammates = members.filter((member) => member.role !== 'lead');
-    return leads.concat(teammates);
+    // the scene has exactly 16 desks; extra members would overflow the canvas
+    return leads.concat(teammates).slice(0, AGENT_CAP);
   }
 
   /**
@@ -156,6 +159,7 @@
         role: 'teammate',
         phase: 'active',
       });
+      if (roster.length >= AGENT_CAP) break;
     }
     return roster;
   }

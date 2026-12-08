@@ -327,7 +327,9 @@
       doors: [{ x: 334, y: 250, w: 24, h: 36 }],
       rug: { x: 58, y: 272, w: 248, h: 50, warm: true },
       shelf: { x: 44, y: 152, w: 16, h: 88 },
-      floorLamp: { x: 298, y: 176, w: 16, h: 16 },
+      // on the floor beside the rug, not on the desk top (it used to sit under
+      // the lead desk footprint and only its light pool stayed visible)
+      floorLamp: { x: 64, y: 258, w: 16, h: 16 },
       plant: { x: 302, y: 310, size: 18, seed: 11 },
       desk: LEAD_DESK,
       spot: { x: 240, y: 322 },
@@ -408,12 +410,15 @@
       fridge: { x: 256, y: 618, w: 58, h: 78 },
       cooler: { x: 44, y: 676, w: 34, h: 52 },
       island: { x: 120, y: 706, w: 124, h: 26 },
-      coffeeMachine: { x: 50, y: 604, w: 40, h: 48 },
+      // top edge stays below the wall cabinets (y=614) so the appliance does
+      // not cut through the upper cabinet doors
+      coffeeMachine: { x: 50, y: 614, w: 40, h: 38 },
       kettle: { x: 100, y: 626, w: 16, h: 14 },
       microwave: { x: 120, y: 628, w: 36, h: 22 },
       sink: { x: 170, y: 632, w: 44, h: 20 },
-      cupShelf: { x: 220, y: 626, w: 30, h: 16 },
-      rug: { x: 76, y: 674, w: 252, h: 34, warm: true },
+      cupShelf: { x: 216, y: 626, w: 36, h: 16 },
+      // runner ends at the counter edge (252) so the fridge no longer stands on it
+      rug: { x: 76, y: 674, w: 176, h: 34, warm: true },
       spot: { x: 140, y: 690 },
       approach: { x: 300, y: 606 },
     };
@@ -437,7 +442,8 @@
       side: { x: 250, y: 452, w: 36, h: 30 },
       shelf: { x: 44, y: 500, w: 20, h: 86 },
       pouf: { x: 240, y: 512, w: 34, h: 28 },
-      console: { x: 44, y: 372, w: 64, h: 36 },
+      // sideboard sits right of the sofa, clear of its seat and left arm
+      console: { x: 218, y: 350, w: 64, h: 36 },
       floorStack: { x: 300, y: 496, w: 18, h: 26 },
       lamp: { x: 288, y: 372, w: 16, h: 16 },
       plant: { x: 296, y: 544, size: 22, seed: 21 },
@@ -472,12 +478,16 @@
         { x: 1016, y: 660, w: 12, h: 22 }, { x: 1140, y: 660, w: 12, h: 22 },
       ],
       screen: { x: 1216, y: 608, w: 10, h: 66 },
+      // flip-chart moved off the provisioning pads (they used to sit on it)
+      flipchart: { x: 944, y: 610, w: 22, h: 30 },
       rug: { x: 946, y: 612, w: 266, h: 118, warm: false },
       spot: { x: 1160, y: 712 },
     };
     for (const g of meeting.glass) pushObs(g.x, g.y, g.w, g.h, 'wall');
     pushObs(meeting.table.x, meeting.table.y, meeting.table.w, meeting.table.h, 'table');
     for (const ch of meeting.chairs) pushObs(ch.x, ch.y, ch.w, ch.h, 'chair');
+    pushObs(meeting.screen.x, meeting.screen.y, meeting.screen.w, meeting.screen.h, 'screen');
+    pushObs(meeting.flipchart.x, meeting.flipchart.y, meeting.flipchart.w, meeting.flipchart.h, 'easel');
     const provisioning = meeting.rect;
     const padSlots = [
       { x: 954, y: 708 }, { x: 976, y: 708 }, { x: 998, y: 708 }, { x: 1020, y: 708 },
@@ -494,7 +504,9 @@
     const boxes = [
       { x: 560, y: 716, w: 34, h: 28, seed: 1 },
       { x: 588, y: 724, w: 24, h: 18, seed: 2 },
-      { x: 532, y: 730, w: 22, h: 16, seed: 3 },
+      // spare carton used to sit inside the filing cabinet (x 500..556); park it
+      // on the open floor between the box stack and the printer
+      { x: 616, y: 734, w: 22, h: 16, seed: 3 },
     ];
     const coatRack = { x: 876, y: 672, w: 22, h: 44 };
     pushObs(archive.x, archive.y, archive.w, archive.h, 'shelf');
@@ -504,13 +516,14 @@
     pushObs(rack2.x, rack2.y, rack2.w, rack2.h, 'shelf');
     for (const b of boxes) pushObs(b.x, b.y, b.w, b.h, 'box');
     pushObs(coatRack.x, coatRack.y, coatRack.w, coatRack.h, 'coatrack');
+    // mail-sorting bench in drawServiceZone: solid, agents used to walk through it
+    pushObs(512, 664, 76, 30, 'bench');
 
     // ---- bottom strip balance: accent rug, an extra warm pool and fillers
     const bottomAccentRug = { x: 596, y: 604, w: 244, h: 36, warm: true };
     const bottomFillers = [
       { kind: 'plant', x: 620, y: 706, size: 20, seed: 88 },
       { kind: 'boxes', x: 648, y: 716, w: 30, h: 22, seed: 12 },
-      { kind: 'plant', x: 918, y: 700, size: 16, seed: 13 },
     ];
     for (const f of bottomFillers) {
       if (f.kind === 'plant') pushObs(f.x - 1, f.y + 5, 13, 11, 'prop');
@@ -520,7 +533,9 @@
     // ---- side support strip (only when the pods do not fill the right wall)
     const podRight = GRID.startX + Math.max(1, cols) * GRID.cellW;
     const hasStrip = cols === 0 || cols < GRID.cols;
-    const stripX0 = !hasStrip ? 0 : (cols === 0 ? GRID.startX : podRight + 6);
+    // without pods the reading room (x 396..820) owns the middle of the floor;
+    // start the support strip to its right so copier/nook do not spear its shelf
+    const stripX0 = !hasStrip ? 0 : (cols === 0 ? 840 : podRight + 6);
     const stripX1 = 1246;
     const stripW = hasStrip ? stripX1 - stripX0 : 0;
     const supportParts = [];
@@ -530,17 +545,25 @@
       pushObs(shelf.x, shelf.y, shelf.w, shelf.h, 'shelf');
       supportParts.push({ kind: 'shelf', rect: shelf });
       if (stripW >= 176) {
-        const rug = { x: stripX0 + 6, y: 464, w: Math.min(186, stripW - 20), h: 158, warm: true };
-        const chairA = { x: stripX0 + 26, y: 482, w: 46, h: 34 };
-        const table = { x: stripX0 + 88, y: 520, w: 44, h: 34 };
-        const chairB = { x: stripX0 + 26, y: 560, w: 46, h: 34 };
+        // the nook stops at y=588: the meeting room glass starts at y=600 and
+        // the bottom accent rug at y=604, so the carpet must not run past them
+        const rug = { x: stripX0 + 6, y: 430, w: Math.min(186, stripW - 20), h: 158, warm: true };
+        const chairA = { x: stripX0 + 26, y: 448, w: 46, h: 34 };
+        const table = { x: stripX0 + 88, y: 486, w: 44, h: 34 };
+        const chairB = { x: stripX0 + 26, y: 526, w: 46, h: 34 };
         pushObs(chairA.x, chairA.y, chairA.w, chairA.h, 'sofa');
         pushObs(table.x, table.y, table.w, table.h, 'table');
         pushObs(chairB.x, chairB.y, chairB.w, chairB.h, 'sofa');
         supportParts.push({ kind: 'nook', rug: rug, chairA: chairA, table: table, chairB: chairB });
-        supportParts.push({ kind: 'lamp', rect: { x: stripX0 + Math.min(150, stripW - 50), y: 468, w: 16, h: 16 } });
-        supportParts.push({ kind: 'leaningart', rect: { x: stripX0 + Math.min(126, stripW - 74), y: 430, w: 34, h: 30 } });
-        supportParts.push({ kind: 'plant', plant: { x: stripX0 + Math.min(146, stripW - 52), y: 604, size: 20, seed: 34 } });
+        const lamp = { x: stripX0 + Math.min(150, stripW - 50), y: 434, w: 16, h: 16 };
+        pushObs(lamp.x, lamp.y, lamp.w, lamp.h, 'lamp');
+        supportParts.push({ kind: 'lamp', rect: lamp });
+        const art = { x: stripX0 + Math.min(126, stripW - 74), y: 396, w: 34, h: 30 };
+        pushObs(art.x, art.y, art.w, art.h, 'easel');
+        supportParts.push({ kind: 'leaningart', rect: art });
+        const nookPlant = { x: stripX0 + Math.min(146, stripW - 52), y: 566, size: 20, seed: 34 };
+        pushObs(nookPlant.x - 2, nookPlant.y + nookPlant.size * 0.3, nookPlant.size * 0.7, nookPlant.size * 0.6, 'plant');
+        supportParts.push({ kind: 'plant', plant: nookPlant });
       }
       if (stripW >= 300) {
         const copier = { x: stripX0 + 12, y: 190, w: 72, h: 54 };
@@ -550,6 +573,7 @@
         pushObs(easel.x, easel.y, easel.w, easel.h, 'easel');
         supportParts.push({ kind: 'easel', rect: easel });
         const plant2 = { x: stripX0 + 220, y: 210, size: 24, seed: 31 };
+        pushObs(plant2.x - 2, plant2.y + plant2.size * 0.3, plant2.size * 0.7, plant2.size * 0.6, 'plant');
         supportParts.push({ kind: 'plant', plant: plant2 });
         if (stripW >= 300 && teammateCount >= 3) {
           const table2 = { x: stripX0 + 170, y: 300, w: 118, h: 44 };
@@ -612,11 +636,12 @@
         rug: rug, table: table, stools: stools, easel: easel, lowShelf: lowShelf, plant: bandPlant,
         band: { x: bandX0, y: bandTop, w: bandW, h: bandH },
         collabSpots: [
-          { x: table.x - 34, y: table.y + 58 },
-          { x: table.x + table.w + 34, y: table.y + 58 },
+          // +-18 keeps the left slot clear of the low shelf (it used to stand in it)
+          { x: table.x - 18, y: table.y + 58 },
+          { x: table.x + table.w + 18, y: table.y + 58 },
         ],
       };
-    } else if (cols > 0 && bandH >= 40) {    } else if (cols > 0 && bandH >= 40) {
+    } else if (cols > 0 && bandH >= 40) {
       const rug = { x: bandX0 + 20, y: bandTop + 8, w: Math.min(240, bandW - 40), h: Math.min(70, bandH - 18), warm: true };
       const bench = { x: bandX0 + 46, y: bandTop + 22, w: Math.min(150, bandW - 120), h: 34 };
       if (bench.w >= 60) pushObs(bench.x, bench.y, bench.w, bench.h, 'table');
@@ -665,13 +690,16 @@
 
     // ---- plants along the floor edges and the pod ends
     const plants = [
-      { x: 20, y: 142, size: 22, seed: 1 },
+      // narrow corner plant: keep it left of the lead-office glass (x=36)
+      { x: 18, y: 142, size: 16, seed: 1 },
       { x: 1238, y: 142, size: 20, seed: 2 },
       { x: 18, y: 588, size: 20, seed: 3 },
       { x: 18, y: 728, size: 20, seed: 4 },
       { x: 902, y: 704, size: 20, seed: 5 },
       { x: 570, y: 640, size: 18, seed: 8 },
-      { x: 946, y: 592, size: 16, seed: 9 },
+      // inside the meeting room's bottom-right corner: keeps it off the glass
+      // wall (y=600) and away from the nook carpets that reach x~1090
+      { x: 1188, y: 706, size: 16, seed: 9 },
       leadOffice.plant,
       lounge.plant,
     ];
@@ -697,7 +725,8 @@
     addSpot(430, 152, 'aisle');
     addSpot(1120, 152, 'aisle');
     for (let r = 0; r < rows; r++) {
-      addSpot(586, 302 + r * GRID.cellH, 'aisle');
+      // without pods this point is inside the reading-room table
+      if (cols > 0) addSpot(586, 302 + r * GRID.cellH, 'aisle');
       addSpot(1010, 302 + r * GRID.cellH, 'aisle');
     }
     addSpot(leadOffice.spot.x, leadOffice.spot.y, 'lead');
@@ -708,9 +737,12 @@
     addSpot(730, 676, 'printer');
     addSpot(340, 640, 'aisle');
     if (huddle) {
-      const t = huddle.table;
-      if (t) { addSpot(t.x - 34, t.y + 58, 'huddle'); addSpot(t.x + t.w + 34, t.y + 58, 'huddle'); }
-      else if (huddle.bench) addSpot(huddle.bench.x + huddle.bench.w + 30, huddle.bench.y + 30, 'huddle');
+      if (huddle.collabSpots) {
+        addSpot(huddle.collabSpots[0].x, huddle.collabSpots[0].y, 'huddle');
+        addSpot(huddle.collabSpots[1].x, huddle.collabSpots[1].y, 'huddle');
+      } else if (huddle.bench) {
+        addSpot(huddle.bench.x + huddle.bench.w + 30, huddle.bench.y + 30, 'huddle');
+      }
     }
     let nookSpots = null;
     if (supportObj) {
