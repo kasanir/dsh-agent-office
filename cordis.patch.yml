@@ -1,0 +1,9 @@
+# dsh-agent-office bundle patch.
+#
+# Applied as a profile bundle layer (`dsh.bundle.patch` in package.json), so
+# `dsh plugin --profile <name> add <package>` wires the row automatically and a
+# manual profile row stays unnecessary. The row mutates nothing by itself: its
+# node half only registers the `agentOffice` session projection.
+- insert:
+    - id: agent-office
+      name: dsh-agent-office

@@ -1,0 +1,7 @@
+# Probe bundle patch: one loader row that mounts the package's host half
+# (`lib/index.js`). The client half is picked up automatically by the
+# client-modules scan because package.json declares `dsh.client.platform: "web"`
+# and exports "./client".
+- insert:
+    - id: agent-office
+      name: 'dsh-agent-office'

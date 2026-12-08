@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dsh-agent-office — preview</title>
+<style>
+  :root { color-scheme: light; }
+  html, body { height: 100%; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: #f6f6f7;
+    color: #1f2023;
+    --dsw-alias-bg-layer-1: #ffffff;
+    --dsw-alias-bg-layer-2: #f2f3f5;
+    --dsw-alias-bg-layer-3: #e9eaee;
+    --dsw-alias-label-primary: #1f2023;
+    --dsw-alias-label-secondary: #575960;
+    --dsw-alias-label-tertiary: #8a8d95;
+    --dsw-alias-label-caption: #9b9ea6;
+    --dsw-alias-border-l1: #e3e5e9;
+    --dsw-alias-border-l2: #d8dae0;
+    --dsw-alias-border-l3: #c6c9d1;
+    --dsw-alias-state-business-primary: #3b6cf6;
+    --dsw-alias-state-success-primary: #2f9e59;
+    --dsw-alias-state-warning-primary: #c98a12;
+    --dsw-alias-state-error-primary: #d0463b;
+    --dsw-alias-scrollbar-bg-l2: rgba(0, 0, 0, 0.16);
+    --dsw-alias-scrollbar-hover-l2: rgba(0, 0, 0, 0.28);
+  }
+  body[data-ds-dark-theme] {
+    color-scheme: dark;
+    background: #151517;
+    color: #ececee;
+    --dsw-alias-bg-layer-1: #1d1e21;
+    --dsw-alias-bg-layer-2: #24262a;
+    --dsw-alias-bg-layer-3: #2c2f34;
+    --dsw-alias-label-primary: #ececee;
+    --dsw-alias-label-secondary: #b9bcc3;
+    --dsw-alias-label-tertiary: #8f939b;
+    --dsw-alias-label-caption: #7c8088;
+    --dsw-alias-border-l1: #2f3237;
+    --dsw-alias-border-l2: #3a3e44;
+    --dsw-alias-border-l3: #4a4f57;
+    --dsw-alias-state-business-primary: #6f95ff;
+    --dsw-alias-state-success-primary: #4fc27a;
+    --dsw-alias-state-warning-primary: #e0a91f;
+    --dsw-alias-state-error-primary: #ef6a5f;
+    --dsw-alias-scrollbar-bg-l2: rgba(255, 255, 255, 0.18);
+    --dsw-alias-scrollbar-hover-l2: rgba(255, 255, 255, 0.3);
+  }
+  #office-root { height: 100vh; height: 100dvh; overflow: hidden; }
+  #preview-bar {
+    position: fixed; right: 16px; bottom: 16px; z-index: 50;
+    display: flex; gap: 8px; align-items: center;
+    padding: 8px 10px; border-radius: 10px;
+    background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 88%, transparent);
+    border: 1px solid var(--dsw-alias-border-l2);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+    font-size: 12px; backdrop-filter: blur(10px);
+  }
+  #preview-bar button {
+    font: inherit; cursor: pointer; padding: 3px 9px; border-radius: 6px;
+    border: 1px solid var(--dsw-alias-border-l2);
+    background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary);
+  }
+  #preview-bar button:hover { border-color: var(--dsw-alias-border-l3); }
+  #preview-bar label { color: var(--dsw-alias-label-secondary); display: inline-flex; gap: 4px; align-items: center; }
+  #preview-error {
+    position: fixed; left: 16px; bottom: 16px; max-width: 60vw; z-index: 60;
+    display: none; white-space: pre-wrap; font: 12px/1.5 ui-monospace, monospace;
+    background: var(--dsw-alias-state-error-primary); color: white;
+    padding: 10px 12px; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.25);
+  }
+</style>
+</head>
+<body>
+<div id="office-root"></div>
+<div id="preview-bar">
+  <label><input id="dark-toggle" type="checkbox"> тёмная тема</label>
+  <span id="lang-label" style="color: var(--dsw-alias-label-tertiary)">ru</span>
+  <button id="lang-toggle" type="button">en</button>
+  <button id="reset-button" type="button">reset</button>
+</div>
+<div id="preview-error"></div>
+
+<!-- Same source files the plugin bundle concatenates; load order mirrors build.mjs. -->
+<script src="../src/office-model.js"></script>
+<script src="../src/office-data.js"></script>
+<script src="../src/office-scene.js"></script>
+<script src="../src/office-styles.js"></script>
+<script src="../src/office-app.js"></script>
+<script src="./mock-data.js"></script>
+
+<script>
+(function () {
+  'use strict';
+  const O = window.__DSH_OFFICE__ || {};
+  const root = document.getElementById('office-root');
+  const errorBox = document.getElementById('preview-error');
+  const bar = document.getElementById('preview-bar');
+
+  function showError(message) {
+    console.error(message);
+    errorBox.style.display = 'block';
+    errorBox.textContent = String(message);
+  }
+  window.addEventListener('error', (event) => showError(event.message || event.error));
+  window.addEventListener('unhandledrejection', (event) => showError(event.reason));
+
+  if (typeof O.createOfficeApp !== 'function') {
+    root.innerHTML = '<p style="padding:24px;font:14px sans-serif">office-app.js did not load — cannot mount the preview.</p>';
+    bar.style.display = 'none';
+    return;
+  }
+
+  const STRINGS = {
+    ru: {
+      panel: 'Офис',
+      'page.title': 'Офис агентов',
+      'page.subtitle': '{agents} в команде · {running} работают · {idle} отдыхают',
+      'page.description': 'Живая картина команды',
+      'empty.title': 'В этой сессии нет команды агентов',
+      'empty.body': 'Офис оживёт, как только лид создаст тиммейтов и общие задачи.',
+      'empty.hint': 'Откройте сессию с активной командой или попросите лида её создать.',
+      'status.running': 'Работает', 'status.inactive': 'Неактивен', 'status.provisioning': 'Подключается', 'status.failed': 'Ошибка',
+      'board.title': 'Доска задач', 'board.pending': 'Ожидают', 'board.in_progress': 'В работе', 'board.completed': 'Готово',
+      'board.empty': 'На доске пока нет задач.', 'board.owner': 'Владелец', 'board.unowned': 'Не назначена',
+      'board.ready': 'Можно брать', 'board.blocked': 'Заблокирована', 'board.overlap': 'Пересечение файлов',
+      'chat.title': 'Чат команды', 'chat.empty': 'Сообщений пока нет.', 'chat.fromTo': '{from} → {to}', 'chat.now': 'сейчас',
+      'agent.title': 'Агент', 'agent.roleLead': 'Лид', 'agent.roleTeammate': 'Тиммейт', 'agent.open': 'Открыть беседу',
+      'agent.currentTask': 'Текущая задача', 'agent.noTask': 'Задача не взята', 'agent.model': 'Модель',
+      'agent.tasksDone': 'Завершено задач', 'agent.close': 'Снять выделение',
+      'controls.pause': 'Пауза', 'controls.play': 'Продолжить', 'controls.speed': 'Скорость',
+      'controls.zoomIn': 'Приблизить', 'controls.zoomOut': 'Отдалить', 'controls.fit': 'Вписать офис',
+      'controls.selected': 'Выбран', 'scene.hint': 'Кликните агента или карточку на доске',
+      'board.expand': 'Вся доска', 'chat.expand': 'Весь чат',
+    },
+    en: {
+      panel: 'Office',
+      'page.title': 'Agent office',
+      'page.subtitle': '{agents} in team · {running} working · {idle} idle',
+      'page.description': 'Live view of the team',
+      'empty.title': 'This session has no Agent Team',
+      'empty.body': 'The office comes alive as soon as the Lead creates teammates and shared tasks.',
+      'empty.hint': 'Open a session with an active team.',
+      'status.running': 'Working', 'status.inactive': 'Inactive', 'status.provisioning': 'Provisioning', 'status.failed': 'Failed',
+      'board.title': 'Task board', 'board.pending': 'Pending', 'board.in_progress': 'In progress', 'board.completed': 'Completed',
+      'board.empty': 'No tasks on the board yet.', 'board.owner': 'Owner', 'board.unowned': 'Unowned',
+      'board.ready': 'Ready', 'board.blocked': 'Blocked', 'board.overlap': 'Write scope overlap',
+      'chat.title': 'Team chat', 'chat.empty': 'No messages yet.', 'chat.fromTo': '{from} → {to}', 'chat.now': 'now',
+      'agent.title': 'Agent', 'agent.roleLead': 'Lead', 'agent.roleTeammate': 'Teammate', 'agent.open': 'Open conversation',
+      'agent.currentTask': 'Current task', 'agent.noTask': 'No task claimed', 'agent.model': 'Model',
+      'agent.tasksDone': 'Completed tasks', 'agent.close': 'Clear selection',
+      'controls.pause': 'Pause', 'controls.play': 'Resume', 'controls.speed': 'Speed',
+      'controls.zoomIn': 'Zoom in', 'controls.zoomOut': 'Zoom out', 'controls.fit': 'Fit office',
+      'controls.selected': 'Selected', 'scene.hint': 'Click an agent or a card on the whiteboard',
+      'board.expand': 'Show full board', 'chat.expand': 'Show full chat',
+    },
+  };
+  let lang = 'ru';
+  function t(key, vars) {
+    const dict = STRINGS[lang] || STRINGS.en;
+    let value = dict[key] !== undefined ? dict[key] : (STRINGS.en[key] !== undefined ? STRINGS.en[key] : key);
+    if (vars !== undefined && vars !== null && typeof value === 'string') {
+      value = value.replace(/\{([a-zA-Z]+)\}/g, (match, name) => (vars[name] !== undefined ? String(vars[name]) : match));
+    }
+    return value;
+  }
+
+  // ---- mock scenario -----------------------------------------------------
+  const NAMES = ['lead', 'nova', 'boris', 'vera', 'mark', 'olga'];
+  const SUBJECTS = [
+    'Собрать макет офиса', 'Починить анимацию ходьбы', 'Разметить доску задач',
+    'Проверить интеграцию проекций', 'Написать тесты модели', 'Отполировать палитру',
+  ];
+  const MESSAGES = [
+    'Макет готов, забирай ветку.',
+    'Проверил проекции — чат приходит целиком.',
+    'Кто возьмёт тесты ходьбы?',
+    'Палитру поправил под тёмную тему.',
+    'Доску видно, кнопки работают.',
+    'Закрываю задачу, проверь конфетти.',
+  ];
+  const now = () => Date.now();
+  let tick = 0;
+  let state = null;
+
+  function buildMock(tickIndex) {
+    const memberCount = 1 + ((tickIndex >> 1) % 5); // 1..5 teammates + lead
+    const members = [];
+    for (let index = 0; index < memberCount; index += 1) {
+      members.push({
+        id: index === 0 ? 'lead-session' : `member-${index}`,
+        name: NAMES[index % NAMES.length],
+        role: index === 0 ? 'lead' : 'teammate',
+        phase: 'active',
+        error: index === 4 && tickIndex % 7 === 0 ? 'Не удалось создать сессию' : undefined,
+      });
+    }
+    const tasks = [];
+    for (let index = 0; index < 6; index += 1) {
+      const status = index < 2 ? 'completed' : index < 4 ? 'in_progress' : 'pending';
+      tasks.push({
+        id: `task-${index + 1}`,
+        revision: 1,
+        subject: SUBJECTS[index % SUBJECTS.length],
+        status,
+        blockedBy: index === 5 ? ['task-5'] : [],
+        writeScopes: [index % 2 === 0 ? 'src/office-scene.js' : 'src/office-data.js'],
+        ownerName: status === 'pending' ? undefined : members[index % members.length].name,
+        ready: index === 5 ? false : true,
+        writeScopeWarnings: index === 3 ? ['write scopes overlap with task-4'] : [],
+      });
+    }
+    const messages = [];
+    const messageCount = Math.min(14, 4 + tickIndex);
+    for (let index = 0; index < messageCount; index += 1) {
+      const from = members[(index + 1) % members.length];
+      const to = members[(index + 3) % members.length];
+      messages.push({
+        id: `msg-${index}`,
+        senderId: from.id,
+        senderName: from.name,
+        targetId: to.id,
+        text: MESSAGES[index % MESSAGES.length],
+        at: index,
+      });
+    }
+    const signature = members.map((member, index) => ((index + tickIndex) % 3 === 0 ? '0' : '1')).join('');
+    return O.deriveOfficeState({
+      team: { members, tasks },
+      office: { messages, dropped: Math.max(0, tickIndex - 3) },
+      runningSignature: signature,
+      selectedSessionId: 'lead-session',
+      now: now(),
+    });
+  }
+
+  let app;
+  function mount() {
+    app = O.createOfficeApp(root, {
+      t,
+      onOpenAgentSession: (agentId) => console.log('[preview] open agent session:', agentId),
+      reducedMotion: window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false,
+    });
+    state = buildMock(tick);
+    app.update(state);
+  }
+
+  function reset() {
+    if (app) { try { app.destroy(); } catch {} }
+    tick = 0;
+    mount();
+    setInterval(() => { tick += 1; state = buildMock(tick); if (app) app.update(state); }, 2600);
+  }
+
+  document.getElementById('dark-toggle').addEventListener('change', (event) => {
+    document.body.toggleAttribute('data-ds-dark-theme', event.target.checked);
+  });
+  document.getElementById('lang-toggle').addEventListener('click', () => {
+    lang = lang === 'ru' ? 'en' : 'ru';
+    document.getElementById('lang-label').textContent = lang;
+    document.getElementById('lang-toggle').textContent = lang === 'ru' ? 'en' : 'ru';
+    reset();
+  });
+  document.getElementById('reset-button').addEventListener('click', reset);
+
+  mount();
+  setInterval(() => { tick += 1; state = buildMock(tick); if (app) app.update(state); }, 2600);
+  console.log('[preview] mounted', Object.keys(O));
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dsh-agent-office — scene preview</title>
+<style>
+  html, body { height: 100%; margin: 0; padding: 0; background: #0b0e14; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0; }
+  #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #hud {
+    position: fixed; left: 14px; top: 14px; z-index: 10;
+    max-width: min(560px, calc(100vw - 28px));
+    display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;
+    padding: 8px 12px; border-radius: 10px;
+    color: #e9eef7; background: rgba(14, 18, 25, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(8px);
+    font-size: 12px; line-height: 1.35; letter-spacing: 0.01em;
+    pointer-events: none;
+  }
+  #hud b { color: #8fd4ff; font-weight: 600; }
+  #hud .sep { opacity: 0.3; }
+  #bar {
+    position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 12;
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center;
+    padding: 8px 10px; border-radius: 12px;
+    background: rgba(14, 18, 25, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    backdrop-filter: blur(10px);
+    color: #dfe7f5; font-size: 12px;
+    max-width: calc(100vw - 28px);
+  }
+  #bar button, #bar select {
+    font: inherit; color: inherit; cursor: pointer;
+    padding: 4px 10px; border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.07);
+  }
+  #bar button:hover { border-color: rgba(143, 212, 255, 0.65); background: rgba(143, 212, 255, 0.12); }
+  #bar button:active { transform: translateY(1px); }
+  #bar label { display: inline-flex; gap: 5px; align-items: center; opacity: 0.92; cursor: pointer; }
+  #bar .divider { width: 1px; height: 18px; background: rgba(255,255,255,0.14); margin: 0 2px; }
+  #error {
+    position: fixed; left: 14px; bottom: 14px; z-index: 20; display: none;
+    max-width: min(720px, calc(100vw - 28px));
+    padding: 10px 12px; border-radius: 9px;
+    background: #b3322d; color: #fff; font: 12px/1.5 ui-monospace, monospace;
+    white-space: pre-wrap; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="scene"></canvas></div>
+<div id="hud">
+  <span>dsh-agent-office · <b>scene preview</b></span>
+  <span class="sep">|</span>
+  <span id="hud-tick">tick 0</span>
+  <span class="sep">|</span>
+  <span id="hud-agents">0 агентов</span>
+  <span class="sep">|</span>
+  <span id="hud-tasks">0 задач</span>
+  <span class="sep">|</span>
+  <span id="hud-selected">никто не выбран</span>
+</div>
+<div id="bar">
+  <button id="btn-pause" type="button" title="Пауза / продолжить (пробел)">⏸ пауза</button>
+  <button id="btn-restart" type="button" title="Сценарий с начала">⟲ начало</button>
+  <span class="divider"></span>
+  <label>скорость
+    <select id="speed">
+      <option value="0.5">0.5×</option>
+      <option value="1" selected>1×</option>
+      <option value="1.5">1.5×</option>
+      <option value="2">2×</option>
+    </select>
+  </label>
+  <span class="divider"></span>
+  <button id="btn-zoom-out" type="button" title="Уменьшить (‑)">−</button>
+  <button id="btn-fit" type="button" title="Вписать офис (F)">fit</button>
+  <button id="btn-zoom-in" type="button" title="Увеличить (+)">+</button>
+  <span class="divider"></span>
+  <label><input id="theme" type="checkbox"> тёмная тема</label>
+  <label><input id="reduced" type="checkbox"> reduced motion</label>
+</div>
+<div id="error"></div>
+
+<script src="../src/office-model.js"></script>
+<script src="../src/office-scene.js"></script>
+<script src="./mock-data.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  const O = window.__DSH_OFFICE__;
+  const MOCK = window.DSH_OFFICE_MOCK;
+  const errorBox = document.getElementById('error');
+
+  function showError(where, error) {
+    const message = '[' + where + '] ' + (error && error.stack ? error.stack : String(error));
+    errorBox.style.display = 'block';
+    errorBox.textContent = message;
+    if (window.console && console.error) console.error(message);
+  }
+
+  if (!O || typeof O.createOfficeScene !== 'function') {
+    showError('boot', new Error('office-scene.js did not load (O.createOfficeScene is missing)'));
+    return;
+  }
+  if (!MOCK || typeof MOCK.scenarioState !== 'function') {
+    showError('boot', new Error('mock-data.js did not load (DSH_OFFICE_MOCK is missing)'));
+    return;
+  }
+
+  const LABELS = {
+    lead: 'Лид',
+    typing: 'печатает…',
+    idle: 'отдыхает',
+    provisioning: 'подключается…',
+    failed: 'ошибка',
+    noTask: 'без задачи',
+    boardPending: 'Ожидает',
+    boardInProgress: 'В работе',
+    boardCompleted: 'Готово',
+    boardTitle: 'Доска задач',
+    hint: 'Agent Teams',
+    emptyTitle: 'Офис пуст',
+  };
+
+  const TICK_MS = 850;
+  const ui = {
+    tick: 0,
+    paused: false,
+    speed: 1,
+    theme: 'dark',
+    reduced: false,
+    selected: null,
+    lastState: null,
+  };
+
+  const canvas = document.getElementById('scene');
+  const hudTick = document.getElementById('hud-tick');
+  const hudAgents = document.getElementById('hud-agents');
+  const hudTasks = document.getElementById('hud-tasks');
+  const hudSelected = document.getElementById('hud-selected');
+  const pauseBtn = document.getElementById('btn-pause');
+  const speedSelect = document.getElementById('speed');
+  const themeCheckbox = document.getElementById('theme');
+  const reducedCheckbox = document.getElementById('reduced');
+
+  let scene = null;
+
+  function createScene() {
+    if (scene) {
+      try { scene.destroy(); } catch (error) { showError('destroy', error); }
+      scene = null;
+    }
+    try {
+      scene = O.createOfficeScene({
+        canvas: canvas,
+        theme: MOCK.themes[ui.theme],
+        labels: LABELS,
+        reducedMotion: ui.reduced,
+        onSelectAgent: function (agentId) {
+          ui.selected = agentId === undefined ? null : agentId;
+          if (scene) scene.setSelectedAgent(ui.selected);
+          renderHud();
+        },
+        onSelectTask: function (taskId) {
+          if (taskId) {
+            const state = ui.lastState;
+            const task = state && state.tasks ? state.tasks.filter(function (t) { return t.id === taskId; })[0] : null;
+            if (task) {
+              hudSelected.textContent = 'задача: ' + String(task.subject || task.id).slice(0, 40);
+              return;
+            }
+          }
+          renderHud();
+        },
+      });
+      if (scene) {
+        scene.setSpeed(ui.speed);
+        scene.setSelectedAgent(ui.selected);
+        scene.setPaused(ui.paused);
+      }
+    } catch (error) {
+      showError('createOfficeScene', error);
+    }
+  }
+
+  function renderHud() {
+    const state = ui.lastState;
+    const agents = state && Array.isArray(state.agents) ? state.agents : [];
+    const tasks = state && Array.isArray(state.tasks) ? state.tasks : [];
+    const done = tasks.filter(function (t) { return t.status === 'completed'; }).length;
+    const running = agents.filter(function (a) { return a.status === 'running'; }).length;
+    hudTick.textContent = 'tick ' + ui.tick + (ui.paused ? ' · пауза' : '');
+    hudAgents.textContent = agents.length + ' агентов · ' + running + ' работают';
+    hudTasks.textContent = done + '/' + tasks.length + ' задач';
+    if (ui.selected) {
+      const agent = agents.filter(function (a) { return a.id === ui.selected; })[0];
+      hudSelected.textContent = agent ? ('выбран: ' + agent.name + ' · ' + agent.status) : ('выбран: ' + ui.selected);
+    } else {
+      hudSelected.textContent = 'никто не выбран';
+    }
+  }
+
+  function applyScenario(tick) {
+    if (!scene) return;
+    const state = MOCK.scenarioState(tick);
+    ui.lastState = state;
+    try {
+      scene.setState(state);
+    } catch (error) {
+      showError('setState', error);
+    }
+    renderHud();
+  }
+
+  function advance() {
+    if (ui.paused) return;
+    const next = ui.tick + 1;
+    // the scripted loop restarts a fresh office every MOCK.cycle ticks
+    if (next % MOCK.cycle === 0) {
+      ui.tick = next;
+      ui.selected = null;
+      createScene();
+      applyScenario(next);
+      return;
+    }
+    ui.tick = next;
+    applyScenario(next);
+  }
+
+  function setPaused(value) {
+    ui.paused = !!value;
+    pauseBtn.textContent = ui.paused ? '▶ продолжить' : '⏸ пауза';
+    if (scene) scene.setPaused(ui.paused);
+    renderHud();
+  }
+
+  /* ---- controls ---- */
+  pauseBtn.addEventListener('click', function () { setPaused(!ui.paused); });
+  document.getElementById('btn-restart').addEventListener('click', function () {
+    ui.tick = 0;
+    ui.selected = null;
+    createScene();
+    applyScenario(0);
+  });
+  speedSelect.addEventListener('change', function () {
+    ui.speed = Number(speedSelect.value) || 1;
+    if (scene) scene.setSpeed(ui.speed);
+  });
+  document.getElementById('btn-zoom-in').addEventListener('click', function () { if (scene) scene.zoomIn(); });
+  document.getElementById('btn-zoom-out').addEventListener('click', function () { if (scene) scene.zoomOut(); });
+  document.getElementById('btn-fit').addEventListener('click', function () { if (scene) scene.fit(); });
+  themeCheckbox.addEventListener('change', function () {
+    ui.theme = themeCheckbox.checked ? 'light' : 'dark';
+    document.body.style.background = ui.theme === 'light' ? '#eef1f6' : '#0b0e14';
+    if (scene) scene.setTheme(MOCK.themes[ui.theme]);
+  });
+  reducedCheckbox.addEventListener('change', function () {
+    ui.reduced = reducedCheckbox.checked;
+    createScene();
+    applyScenario(ui.tick);
+  });
+
+  window.addEventListener('keydown', function (event) {
+    const tag = event.target && event.target.tagName ? event.target.tagName : '';
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if (event.code === 'Space') { event.preventDefault(); setPaused(!ui.paused); }
+    else if (event.key === '+' || event.key === '=') { if (scene) scene.zoomIn(); }
+    else if (event.key === '-' || event.key === '_') { if (scene) scene.zoomOut(); }
+    else if (event.key === 'f' || event.key === 'F') { if (scene) scene.fit(); }
+  });
+
+  // ---- boot ----
+  try {
+    createScene();
+    applyScenario(0);
+    setInterval(advance, TICK_MS);
+    console.log('[scene-preview] ready', Object.keys(O));
+  } catch (error) {
+    showError('boot', error);
+  }
+})();
+</script>
+</body>
+</html>

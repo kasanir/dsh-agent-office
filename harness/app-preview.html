@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>dsh-agent-office · UI preview (Batch 1)</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: #f4f5f8;
+    color: #14171f;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
+  body[data-shell-theme="dark"] {
+    background: #14161b;
+    color: #eef1f7;
+  }
+  .preview-shell {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .preview-bar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 14px;
+    border-bottom: 1px solid rgba(20, 23, 31, 0.12);
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(8px);
+    font-size: 12px;
+    flex-wrap: wrap;
+  }
+  body[data-shell-theme="dark"] .preview-bar {
+    background: rgba(22, 24, 30, 0.88);
+    border-bottom-color: rgba(255, 255, 255, 0.1);
+  }
+  .preview-bar strong { font-size: 12px; letter-spacing: 0.01em; }
+  .preview-note { color: #6a7284; font-size: 11px; }
+  body[data-shell-theme="dark"] .preview-note { color: #9aa3b4; }
+  .preview-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex-wrap: wrap;
+  }
+  .preview-actions button {
+    font: inherit;
+    font-size: 11px;
+    padding: 4px 9px;
+    border-radius: 6px;
+    border: 1px solid rgba(20, 23, 31, 0.16);
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+  body[data-shell-theme="dark"] .preview-actions button {
+    border-color: rgba(255, 255, 255, 0.18);
+  }
+  .preview-actions button[aria-pressed="true"] {
+    background: #3550c4;
+    border-color: #3550c4;
+    color: #fff;
+  }
+  .preview-actions label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .preview-actions input { margin: 0; }
+  .preview-main {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+  }
+  .preview-error {
+    position: fixed;
+    left: 12px;
+    bottom: 12px;
+    max-width: 560px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #ffe9ea;
+    border: 1px solid #e0484d;
+    color: #8c1d22;
+    font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+    white-space: pre-wrap;
+    z-index: 999;
+  }
+  .preview-note--modes { font-size: 10.5px; color: #7a8294; }
+  body[data-shell-theme="dark"] .preview-note--modes { color: #8f98a8; }
+</style>
+</head>
+<body>
+<div class="preview-shell">
+  <header class="preview-bar">
+    <strong>dsh-agent-office · UI preview (Batch 1)</strong>
+    <span class="preview-note">харнесс без плагина · сцена здесь — упрощённая заглушка</span>
+    <span class="preview-note preview-note--modes">доска = 3 вертикальные дорожки · кнопка «Вся доска/Весь чат» разворачивает панель · состояния: выбор · длинные имена/тексты · пустая доска · ошибка · 1 агент · reduced motion</span>
+    <div class="preview-actions">
+      <button type="button" data-theme-btn="light" aria-pressed="true">Светлая</button>
+      <button type="button" data-theme-btn="dark" aria-pressed="false">Тёмная</button>
+      <label><input type="checkbox" id="empty-toggle" /> Нет команды</label>
+      <label><input type="checkbox" id="failure-toggle" /> Ошибка проекции</label>
+      <label><input type="checkbox" id="single-toggle" /> 1 агент</label>
+      <label><input type="checkbox" id="long-toggle" /> Длинные тексты</label>
+      <label><input type="checkbox" id="notasks-toggle" /> 0 задач</label>
+      <label><input type="checkbox" id="motion-toggle" /> Reduced motion</label>
+      <label><input type="checkbox" id="play-toggle" checked /> Симуляция</label>
+    </div>
+  </header>
+  <main class="preview-main">
+    <div id="mount" class="dsh-office-mount" style="flex:1 1 auto;width:100%;height:100%;min-width:0;min-height:0;display:flex"></div>
+  </main>
+</div>
+
+<script src="../src/office-data.js"></script>
+<script src="../src/office-styles.js"></script>
+<script src="../src/office-app.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var O = globalThis.__DSH_OFFICE__;
+  if (!O || typeof O.createOfficeApp !== 'function' || typeof O.deriveOfficeState !== 'function') {
+    throw new Error('office-*.js files did not load');
+  }
+
+  /* ------------------------------------------------------------------ *
+   * locale (own dictionary for the standalone preview)
+   * ------------------------------------------------------------------ */
+  var RU = {
+    panel: 'Офис',
+    'page.title': 'Офис агентов',
+    'page.subtitle': '{agents} в команде · {running} работают · {idle} отдыхают',
+    'page.description': 'Живая картина команды: кто работает, что на доске и о чём агенты переписываются.',
+    'empty.title': 'В этой сессии нет команды агентов',
+    'empty.body': 'Офис оживёт, как только лид создаст тиммейтов и общие задачи.',
+    'empty.hint': 'Откройте сессию с активной командой или попросите лида её создать.',
+    'status.running': 'Работает',
+    'status.inactive': 'Неактивен',
+    'status.provisioning': 'Подключается',
+    'status.failed': 'Ошибка',
+    'board.title': 'Доска',
+    'board.pending': 'Ожидают',
+    'board.in_progress': 'В работе',
+    'board.completed': 'Готово',
+    'board.empty': 'На доске пока нет задач.',
+    'board.owner': 'Владелец',
+    'board.unowned': 'Не назначена',
+    'board.ready': 'Можно брать',
+    'board.blocked': 'Заблокирована',
+    'board.overlap': 'Пересечение файлов',
+    'chat.title': 'Чат',
+    'chat.empty': 'Сообщений пока нет. Реплики агентов появятся здесь.',
+    'chat.fromTo': '{from} → {to}',
+    'chat.now': 'сейчас',
+    'agent.title': 'Агент',
+    'agent.roleLead': 'Лид',
+    'agent.roleTeammate': 'Тиммейт',
+    'agent.open': 'Открыть беседу',
+    'agent.currentTask': 'Текущая задача',
+    'agent.noTask': 'Задача не взята',
+    'agent.model': 'Модель',
+    'agent.tasksDone': 'Завершено задач',
+    'agent.close': 'Снять выделение',
+    'controls.pause': 'Пауза',
+    'controls.play': 'Продолжить',
+    'controls.speed': 'Скорость',
+    'controls.zoomIn': 'Приблизить',
+    'controls.zoomOut': 'Отдалить',
+    'controls.fit': 'Вписать офис',
+    'controls.selected': 'Выбран',
+    'scene.hint': 'Кликните агента или карточку на доске',
+    'board.expand': 'Вся доска',
+    'chat.expand': 'Весь чат',
+  };
+  function t(key, vars) {
+    var raw = RU[key];
+    if (typeof raw !== 'string') return key;
+    if (!vars) return raw;
+    return raw.replace(/\{(\w+)\}/g, function (match, name) {
+      return vars[name] === undefined || vars[name] === null ? match : String(vars[name]);
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * simplified scene stub (the real renderer lives in office-scene.js)
+   * ------------------------------------------------------------------ */
+  function createStubScene(spec) {
+    var canvas = spec.canvas;
+    var ctx = canvas.getContext('2d');
+    var state = { agents: [], tasks: [], chat: [] };
+    var theme = spec.theme || {};
+    var selected = null;
+    var paused = false;
+    var speed = 1;
+    var zoom = 1;
+    var clock = 0;
+    var raf = null;
+    var lastFrame = 0;
+    var agentRects = [];
+    var cardRects = [];
+    var bubbleUntil = Object.create(null);
+    var lastMessageAt = Object.create(null);
+    var destroyed = false;
+    var W = 480;
+    var H = 300;
+
+    function truncate(text, max) {
+      var value = String(text === undefined || text === null ? '' : text);
+      return value.length > max ? value.slice(0, max - 1) + '…' : value;
+    }
+
+    function layout() {
+      var width = canvas.clientWidth || 640;
+      var height = canvas.clientHeight || 400;
+      var dpr = window.devicePixelRatio || 1;
+      if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+      }
+      var scale = Math.min(width / W, height / H) * zoom;
+      return {
+        dpr: dpr,
+        scale: scale,
+        offsetX: (width - W * scale) / 2,
+        offsetY: (height - H * scale) / 2,
+      };
+    }
+
+    function fill(x, y, w, h, color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    }
+
+    function drawWindow() {
+      fill(16, 24, 112, 58, theme.wallTrim || '#d6dbe5');
+      fill(20, 28, 104, 50, theme.bubbleBg || '#ffffff');
+      fill(22, 30, 46, 21, theme.screenGlow || '#7fd1ff');
+      fill(24, 32, 18, 6, theme.wall || '#f5f7fb');
+      fill(70, 28, 2, 50, theme.wallTrim || '#d6dbe5');
+      fill(20, 52, 104, 2, theme.wallTrim || '#d6dbe5');
+    }
+
+    function drawBoard() {
+      cardRects = [];
+      fill(248, 18, 220, 108, theme.board || '#2f3b52');
+      fill(252, 24, 212, 96, theme.board || '#2f3b52');
+      var columns = ['pending', 'in_progress', 'completed'];
+      var labels = ['ОЖИДАЮТ', 'В РАБОТЕ', 'ГОТОВО'];
+      for (var c = 0; c < 3; c += 1) {
+        var colX = 258 + c * 68;
+        var tasks = [];
+        for (var i = 0; i < state.tasks.length; i += 1) {
+          if (state.tasks[i].status === columns[c]) tasks.push(state.tasks[i]);
+        }
+        ctx.fillStyle = theme.bubbleBorder || '#d3d8e2';
+        ctx.font = '6px ui-monospace, monospace';
+        ctx.textBaseline = 'top';
+        ctx.fillText(labels[c], colX, 26);
+        var shown = tasks.slice(0, 4);
+        for (var k = 0; k < shown.length; k += 1) {
+          var cardY = 36 + k * 19;
+          var accent = columns[c] === 'completed' ? (theme.ok || '#1f9d68')
+            : columns[c] === 'in_progress' ? (theme.accent || '#4d6bfe')
+              : (theme.warn || '#dda008');
+          fill(colX, cardY, 60, 15, theme.boardCard || '#f4e9c9');
+          fill(colX, cardY, 2, 15, accent);
+          fill(colX + 6, cardY + 4, 44, 2, theme.board || '#2f3b52');
+          fill(colX + 6, cardY + 8, 30, 2, theme.textDim || '#6a7385');
+          cardRects.push({ x: colX, y: cardY, w: 60, h: 15, id: shown[k].id });
+        }
+      }
+    }
+
+    function drawAgent(agent, x, y) {
+      var status = agent.status || 'inactive';
+      var dotColor = status === 'running' ? (theme.ok || '#1f9d68')
+        : status === 'failed' ? (theme.err || '#e0484d')
+          : status === 'provisioning' ? (theme.warn || '#dda008')
+            : (theme.textDim || '#6a7385');
+      var shirt = agent.role === 'lead' ? (theme.shirtAlt || '#e26b8c') : (theme.shirt || '#5b7cfa');
+      if (status === 'failed') shirt = theme.err || '#e0484d';
+      var bob = status === 'running' ? Math.round(Math.sin(clock * 6 + x) * 1.5) : 0;
+
+      fill(x + 22, y + 20 + bob, 18, 18, shirt);
+      fill(x + 25, y + 10 + bob, 12, 12, theme.skin || '#f0c8a2');
+      fill(x + 25, y + 8 + bob, 12, 4, theme.hair || '#3b3347');
+      fill(x + 28, y + 16 + bob, 2, 2, theme.text || '#10131a');
+      fill(x + 33, y + 16 + bob, 2, 2, theme.text || '#10131a');
+      fill(x + 22, y + 40, 18, 4, theme.chair || '#6b7486');
+      fill(x + 4, y + 30, 82, 8, theme.desk || '#c9a87c');
+      fill(x + 4, y + 38, 82, 3, theme.deskEdge || '#a8875f');
+      fill(x + 8, y + 41, 4, 8, theme.deskEdge || '#a8875f');
+      fill(x + 78, y + 41, 4, 8, theme.deskEdge || '#a8875f');
+      fill(x + 10, y + 20, 20, 12, theme.screen || '#243147');
+      fill(x + 12, y + 22, 16, 8,
+        status === 'running' ? (theme.screenGlow || '#7fd1ff') : (theme.screen || '#243147'));
+      fill(x + 17, y + 32, 6, 2, theme.screen || '#243147');
+      if (status === 'failed') fill(x + 66, y + 26, 6, 5, theme.err || '#e0484d');
+      else if (status === 'provisioning') {
+        fill(x + 68, y + 26, 3, 3, theme.warn || '#dda008');
+        fill(x + 62, y + 26, 3, 3, theme.warn || '#dda008');
+      } else fill(x + 66, y + 26, 6, 4, theme.ok || '#1f9d68');
+      ctx.fillStyle = theme.text || '#10131a';
+      ctx.font = '7px ui-monospace, monospace';
+      ctx.textBaseline = 'top';
+      var name = String(agent.name || '');
+      var label = name.length > 11 ? name.slice(0, 10) + '…' : name;
+      ctx.fillText(label, x + 6, y + 52);
+      fill(x + 6, y + 61, 5, 5, dotColor);
+      ctx.fillStyle = theme.textDim || '#6a7385';
+      ctx.fillText(status === 'running' ? 'работает'
+        : status === 'provisioning' ? 'подключается'
+          : status === 'failed' ? 'ошибка' : 'отдыхает', x + 14, y + 60);
+
+      if (selected !== null && selected === agent.id) {
+        ctx.strokeStyle = theme.selection || '#4d6bfe';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 1, y + 4, 88, 66);
+      }
+      var message = agent.lastMessage;
+      if (message && bubbleUntil[agent.id] > clock) {
+        var bubble = truncate(message.text, 26);
+        ctx.font = '7px ui-monospace, monospace';
+        var bubbleWidth = Math.min(110, 10 + bubble.length * 4);
+        fill(x + 44 - bubbleWidth / 2, y - 18, bubbleWidth, 13, theme.bubbleBg || '#ffffff');
+        fill(x + 44 - bubbleWidth / 2, y - 18, bubbleWidth, 1, theme.bubbleBorder || '#d3d8e2');
+        ctx.fillStyle = theme.bubbleText || '#10131a';
+        ctx.fillText(bubble, x + 46 - bubbleWidth / 2, y - 14);
+      }
+      agentRects.push({ x: x + 1, y: y + 4, w: 88, h: 66, id: agent.id });
+    }
+
+    function draw() {
+      if (destroyed) return;
+      var view = layout();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.imageSmoothingEnabled = false;
+      ctx.setTransform(view.dpr * view.scale, 0, 0, view.dpr * view.scale,
+        Math.round(view.offsetX * view.dpr), Math.round(view.offsetY * view.dpr));
+      fill(0, 0, W, 150, theme.wall || '#f5f7fb');
+      fill(0, 146, W, 154, theme.floor || '#e5e9f0');
+      fill(0, 120, W, 30, theme.floorAlt || '#dde2eb');
+      for (var gx = 0; gx < W; gx += 24) fill(gx, 150, 1, 150, theme.bubbleBorder || '#d3d8e2');
+      for (var gy = 150; gy < H; gy += 24) fill(0, gy, W, 1, theme.bubbleBorder || '#d3d8e2');
+      fill(0, 118, W, 2, theme.wallTrim || '#d6dbe5');
+      drawWindow();
+      drawBoard();
+      agentRects = [];
+      var perRow = 4;
+      for (var i = 0; i < state.agents.length && i < 8; i += 1) {
+        var col = i % perRow;
+        var row = Math.floor(i / perRow);
+        drawAgent(state.agents[i], 16 + col * 114, 168 + row * 62);
+      }
+      if (state.agents.length === 0) {
+        ctx.fillStyle = theme.textDim || '#6a7385';
+        ctx.font = '10px ui-monospace, monospace';
+        ctx.fillText('команды нет — пустое состояние показывает DOM', 90, 190);
+      }
+    }
+
+    function step(now) {
+      if (destroyed) return;
+      var dt = lastFrame === 0 ? 16 : now - lastFrame;
+      lastFrame = now;
+      if (!paused) clock += (dt / 1000) * speed;
+      draw();
+      raf = window.requestAnimationFrame(step);
+    }
+
+    function resize() { draw(); }
+
+    window.addEventListener('resize', resize);
+    var observer = null;
+    if (typeof ResizeObserver === 'function') {
+      try {
+        observer = new ResizeObserver(function () { draw(); });
+        observer.observe(canvas);
+      } catch (error) {
+        observer = null;
+      }
+    }
+
+    canvas.addEventListener('click', function (event) {
+      var rect = canvas.getBoundingClientRect();
+      var view = layout();
+      var x = (event.clientX - rect.left - view.offsetX) / view.scale;
+      var y = (event.clientY - rect.top - view.offsetY) / view.scale;
+      for (var c = 0; c < cardRects.length; c += 1) {
+        var card = cardRects[c];
+        if (x >= card.x && x <= card.x + card.w && y >= card.y && y <= card.y + card.h) {
+          if (typeof spec.onSelectTask === 'function') spec.onSelectTask(card.id);
+          return;
+        }
+      }
+      for (var a = 0; a < agentRects.length; a += 1) {
+        var agent = agentRects[a];
+        if (x >= agent.x && x <= agent.x + agent.w && y >= agent.y && y <= agent.y + agent.h) {
+          if (typeof spec.onSelectAgent === 'function') spec.onSelectAgent(agent.id);
+          return;
+        }
+      }
+      if (typeof spec.onSelectAgent === 'function') spec.onSelectAgent(null);
+    });
+
+    raf = window.requestAnimationFrame(step);
+
+    return {
+      setState: function (next) {
+        state = next || { agents: [], tasks: [], chat: [] };
+        var agents = state.agents || [];
+        for (var i = 0; i < agents.length; i += 1) {
+          var agent = agents[i];
+          if (agent.lastMessage && lastMessageAt[agent.id] !== agent.lastMessage.at) {
+            lastMessageAt[agent.id] = agent.lastMessage.at;
+            bubbleUntil[agent.id] = clock + 4;
+          }
+        }
+        draw();
+      },
+      setTheme: function (next) { theme = next || {}; draw(); },
+      setPaused: function (next) { paused = next === true; },
+      setSpeed: function (next) { speed = typeof next === 'number' && next > 0 ? next : 1; },
+      setSelectedAgent: function (id) { selected = id === undefined ? null : id; draw(); },
+      zoomIn: function () { zoom = Math.min(2, zoom + 0.15); draw(); },
+      zoomOut: function () { zoom = Math.max(0.6, zoom - 0.15); draw(); },
+      fit: function () { zoom = 1; draw(); },
+      resize: resize,
+      destroy: function () {
+        destroyed = true;
+        if (raf !== null) window.cancelAnimationFrame(raf);
+        if (observer !== null) observer.disconnect();
+        window.removeEventListener('resize', resize);
+      },
+    };
+  }
+  if (typeof O.createOfficeScene !== 'function') O.createOfficeScene = createStubScene;
+
+  /* ------------------------------------------------------------------ *
+   * live mock Agent Team + state toggles
+   * ------------------------------------------------------------------ */
+  var members = [
+    { id: 'sess-lead', name: 'Мила', role: 'lead', phase: 'active' },
+    { id: 'sess-dev', name: 'Костя', role: 'teammate', phase: 'active', model: 'deepseek-flash' },
+    { id: 'sess-qa', name: 'Аня', role: 'teammate', phase: 'provisioning' },
+    { id: 'sess-doc', name: 'Боря', role: 'teammate', phase: 'failed', error: 'spawn failed: runtime busy' },
+  ];
+  var tasks = [
+    { id: 't1', revision: 1, subject: 'Каркас клиентского слоя', status: 'completed', ownerName: 'Костя', blockedBy: [], writeScopes: [], ready: false, writeScopeWarnings: [] },
+    { id: 't2', revision: 2, subject: 'Панели чата и доски', status: 'in_progress', ownerName: 'Костя', blockedBy: [], writeScopes: ['src/office-app.js'], ready: true, writeScopeWarnings: [] },
+    { id: 't3', revision: 3, subject: 'Стили и темы DSH', status: 'pending', ownerName: 'Аня', blockedBy: ['t1'], writeScopes: ['src/office-styles.js'], ready: true, writeScopeWarnings: ['src/office-styles.js'] },
+    { id: 't4', revision: 4, subject: 'Тесты deriveOfficeState', status: 'pending', blockedBy: ['t1'], writeScopes: ['tests/office-data.test.mjs'], ready: true, writeScopeWarnings: [] },
+    { id: 't5', revision: 5, subject: 'Пустое состояние и пиксель-арт', status: 'completed', ownerName: 'Аня', blockedBy: [], writeScopes: [], ready: true, writeScopeWarnings: [] },
+    { id: 't6', revision: 6, subject: 'Клавиатура: Esc и 1/2/3', status: 'pending', blockedBy: ['t2'], writeScopes: [], ready: false, writeScopeWarnings: [] },
+    { id: 't7', revision: 7, subject: 'Проверить длинные имена и сообщения', status: 'pending', ownerName: 'Боря', blockedBy: [], writeScopes: [], ready: true, writeScopeWarnings: [] },
+  ];
+  var messages = [
+    { id: 'm1', senderId: 'sess-lead', senderName: 'Мила', targetId: 'sess-dev', text: 'Костя, забери каркас клиентского слоя — я освободила t1.', at: 1 },
+    { id: 'm2', senderId: 'sess-dev', senderName: 'Костя', targetId: 'sess-lead', text: 'Взял. Начинаю с панелей.', at: 2 },
+    { id: 'm3', senderId: 'sess-lead', senderName: 'Мила', targetId: 'sess-qa', text: 'Аня, когда поднимешься — посмотри стили и тему.', at: 3 },
+    { id: 'm4', senderId: 'sess-dev', senderName: 'Костя', targetId: 'sess-lead', text: 'Чат и доска уже рисуются, остались пустые состояния.', at: 4 },
+  ];
+  var messageTemplates = [
+    { from: 'sess-lead', to: 'sess-dev', text: 'Как продвигаются панели? Нужен статус к вечеру.' },
+    { from: 'sess-dev', to: 'sess-lead', text: 'Доска готова, сейчас чиню автоскролл в чате.' },
+    { from: 'sess-lead', to: 'sess-qa', text: 'Аня, проверь, пожалуйста, переключение темы.' },
+    { from: 'sess-dev', to: 'sess-qa', text: 'Стили лежат в office-styles.js, переменные уже на месте.' },
+    { from: 'sess-qa', to: 'sess-lead', text: 'Приняла. Проверяю длинные сообщения и имена.' },
+    { from: 'sess-lead', to: 'sess-dev', text: 'Не забудь про клавиатуру: Esc снимает выделение.' },
+    { from: 'sess-dev', to: 'sess-lead', text: 'Готово. Ещё добавил подсветку готовых карточек.' },
+  ];
+  var longMessage = 'Это очень длинное сообщение, которое должно переноситься по словам и не вылезать '
+    + 'за пределы пузыря даже в узком сайдбаре. Проверяем overflow-wrap, line-height и то, что '
+    + 'карточки чата не растягивают панель по горизонтали. '.repeat(2).trim();
+  var longSubject = 'Очень длинная формулировка задачи, которая обязана обрезаться в две строки '
+    + 'на стикере и не ломать раскладку трёх колонок.';
+  var templates = 0;
+  var seq = 5;
+  var tick = 0;
+  var running = { 'sess-lead': true, 'sess-dev': true, 'sess-qa': false, 'sess-doc': false };
+  var flags = {
+    empty: false, failure: false, single: false, long: false, notasks: false,
+  };
+  var simulationOn = true;
+  var reducedMotion = false;
+
+  function runningSignature(visibleMembers) {
+    var signature = '';
+    for (var i = 0; i < visibleMembers.length; i += 1) {
+      signature += running[visibleMembers[i].id] === true ? '1' : '0';
+    }
+    return signature;
+  }
+
+  function mutate() {
+    tick += 1;
+    if (tick === 2) members[2].phase = 'active';
+    if (tick > 2 && tick % 4 === 0) running['sess-dev'] = !running['sess-dev'];
+    if (tick > 4 && tick % 5 === 0) running['sess-qa'] = !running['sess-qa'];
+
+    if (tick % 2 === 0) {
+      var template = messageTemplates[templates % messageTemplates.length];
+      templates += 1;
+      messages.push({
+        id: 'm' + seq,
+        senderId: template.from,
+        senderName: members.find(function (m) { return m.id === template.from; }).name,
+        targetId: template.to,
+        text: template.text,
+        at: seq,
+      });
+      seq += 1;
+      if (messages.length > 30) messages.shift();
+    }
+    if (tick % 3 === 0) {
+      for (var i = 0; i < tasks.length; i += 1) {
+        if (tasks[i].status === 'pending' && tasks[i].ready) {
+          tasks[i] = Object.assign({}, tasks[i], {
+            status: 'in_progress',
+            ownerName: members[1 + (tick % 2)].name,
+            revision: tasks[i].revision + 10,
+          });
+          break;
+        }
+        if (tasks[i].status === 'in_progress' && tick % 9 === 0) {
+          tasks[i] = Object.assign({}, tasks[i], { status: 'completed', revision: tasks[i].revision + 10 });
+          break;
+        }
+      }
+    }
+  }
+
+  function buildState() {
+    var now = Date.now();
+    if (flags.empty) {
+      return O.deriveOfficeState({ team: undefined, office: undefined, now: now });
+    }
+    var visible = members.map(function (member) { return Object.assign({}, member); });
+    if (flags.single) visible = visible.slice(0, 1);
+    if (flags.long) {
+      visible = visible.map(function (member, index) {
+        return Object.assign({}, member, {
+          name: index === 0
+            ? 'Мила Очень-Длинное-Имя-Лида'
+            : member.name + ' Александрович-Длинная-Фамилия',
+        });
+      });
+    }
+    var visibleTasks = flags.notasks ? [] : tasks.map(function (task) { return Object.assign({}, task); });
+    if (flags.long && !flags.notasks) {
+      visibleTasks.push({
+        id: 'long-task',
+        revision: 99,
+        subject: longSubject,
+        status: 'pending',
+        ownerName: visible[visible.length - 1].name,
+        blockedBy: ['t2', 't6'],
+        writeScopes: ['src/office-app.js', 'src/office-styles.js'],
+        ready: false,
+        writeScopeWarnings: ['src/office-app.js', 'src/office-styles.js'],
+      });
+    }
+    var visibleMessages = messages.map(function (message) {
+      var sender = visible.find(function (member) { return member.id === message.senderId; });
+      var target = visible.find(function (member) { return member.id === message.targetId; });
+      return {
+        id: message.id,
+        senderId: message.senderId,
+        senderName: sender ? sender.name : message.senderName,
+        targetId: message.targetId,
+        text: message.text,
+        at: message.at,
+      };
+    });
+    if (flags.long && visible.length > 1) {
+      visibleMessages.push({
+        id: 'long-message',
+        senderId: visible[1].id,
+        senderName: visible[1].name,
+        targetId: visible[0].id,
+        text: longMessage,
+        at: seq + 1,
+      });
+    }
+    var team = {
+      members: visible,
+      tasks: visibleTasks,
+    };
+    if (flags.failure) team.failure = 'projection unavailable: session log gap';
+    return O.deriveOfficeState({
+      team: team,
+      office: { messages: visibleMessages },
+      runningSignature: runningSignature(visible),
+      selectedSessionId: visible[0].id,
+      now: now,
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * boot / shell controls
+   * ------------------------------------------------------------------ */
+  var mount = document.getElementById('mount');
+  var shellTheme = 'light';
+  var app = null;
+
+  function applyShellTheme(theme) {
+    shellTheme = theme;
+    document.body.setAttribute('data-shell-theme', theme);
+    var buttons = document.querySelectorAll('[data-theme-btn]');
+    for (var i = 0; i < buttons.length; i += 1) {
+      buttons[i].setAttribute('aria-pressed',
+        buttons[i].getAttribute('data-theme-btn') === theme ? 'true' : 'false');
+    }
+  }
+
+  function push() {
+    if (app !== null) app.update(buildState());
+  }
+
+  function boot() {
+    if (app !== null) app.destroy();
+    while (mount.firstChild) mount.removeChild(mount.firstChild);
+    app = O.createOfficeApp(mount, {
+      t: t,
+      onOpenAgentSession: function (agentId) {
+        window.console.log('[preview] open conversation:', agentId);
+      },
+      reducedMotion: reducedMotion,
+    });
+    app.setTheme(shellTheme);
+    push();
+  }
+
+  var themeButtons = document.querySelectorAll('[data-theme-btn]');
+  for (var i = 0; i < themeButtons.length; i += 1) {
+    themeButtons[i].addEventListener('click', function (event) {
+      var theme = event.currentTarget.getAttribute('data-theme-btn');
+      applyShellTheme(theme);
+      if (app !== null) app.setTheme(theme);
+    });
+  }
+
+  function wireToggle(id, key, onChange) {
+    var input = document.getElementById(id);
+    if (!input) return;
+    input.addEventListener('change', function (event) {
+      flags[key] = event.target.checked;
+      if (onChange) onChange(event.target.checked);
+      push();
+    });
+  }
+  wireToggle('empty-toggle', 'empty');
+  wireToggle('failure-toggle', 'failure');
+  wireToggle('single-toggle', 'single');
+  wireToggle('long-toggle', 'long');
+  wireToggle('notasks-toggle', 'notasks');
+  document.getElementById('motion-toggle').addEventListener('change', function (event) {
+    reducedMotion = event.target.checked;
+    boot();
+  });
+  document.getElementById('play-toggle').addEventListener('change', function (event) {
+    simulationOn = event.target.checked;
+  });
+
+  applyShellTheme(shellTheme);
+  boot();
+
+  window.setInterval(function () {
+    if (!simulationOn || flags.empty) return;
+    mutate();
+    push();
+  }, 2200);
+
+  window.addEventListener('error', function (event) {
+    var box = document.createElement('div');
+    box.className = 'preview-error';
+    box.textContent = 'Ошибка: ' + (event.message || event.error);
+    document.body.appendChild(box);
+  });
+})();
+</script>
+</body>
+</html>
