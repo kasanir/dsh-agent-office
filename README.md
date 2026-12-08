@@ -8,15 +8,14 @@ teammates sit at desks, type, walk to each other with messages, and the task boa
 The plugin writes nothing to disk, makes no network calls and does not change how the team works: it only
 reads the session projections DSH already produces and draws them.
 
-![Office with eight agents, dark theme](docs/screenshots/office-8-dark.png)
+![The office panel with eight agents working, dark theme](docs/screenshots/office-panel-dark.png)
 
-![Light theme, four agents](docs/screenshots/office-4-light.png)
+![The same team in the light theme](docs/screenshots/office-panel-light.png)
 
 ![Close-up: an agent at a desk, seen from behind](docs/screenshots/seat-pod-dark.png)
 
-> The screenshots are rendered from the scene canvas, without the HTML overlays for name tags and message
-> bubbles that the GUI draws on top. The camera sits behind the agent: they face the monitor, the chair is
-> between the camera and the agent.
+> Screenshots come from the plugin's own preview harness (`harness/preview.html`) running the same page,
+> panels and scene code the plugin mounts in DSH, fed with demo data.
 
 ## What you get
 
