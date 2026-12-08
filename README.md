@@ -1,258 +1,198 @@
 # dsh-agent-office
 
-Анимированный пиксельный **офис команды агентов** для DeepSeek Harness (DSH): отдельная
-страница в Web GUI, где лид и тиммейты сидят за столами, печатают, ходят друг к другу с
-сообщениями, а на стене висит живая доска задач.
+English | [Русский](#русский)
 
-Плагин ничего не пишет на диск, не ходит в сеть и не меняет поведение команды: он только
-читает уже существующие проекции сессии и рисует их.
+Animated pixel-art **office for a DeepSeek Harness agent team**: a page in the Web GUI where the lead and
+teammates sit at desks, type, walk to each other with messages, and the task board on the wall stays live.
 
-```
-┌───────────────────────────────────────────────────────────────┐
-│ Офис агентов        5 в команде · 3 работают · 2 отдыхают  ▸ ⏸ │
-├───────────────────────────────────────────────┬───────────────┤
-│                                               │ Чат │ Доска │ │
-│    ▛▀▀▀▀▀▜ (белая доска)                       │ Агент         │
-│    ▌ task  ▌ ▌ task  ▌ ▌ task  ▌              │               │
-│    ▙▄▄▄▄▄▟                                     │  nova → lead  │
-│                                               │  «макет готов»│
-│   🪑🧑‍💻      🪑🧑‍💻      🪑🧑‍💻       🪑🦸        │               │
-│   nova       boris       vera        lead     │  boris → nova │
-│                                               │  «забирай PR» │
-└───────────────────────────────────────────────┴───────────────┘
-```
+The plugin writes nothing to disk, makes no network calls and does not change how the team works: it only
+reads the session projections DSH already produces and draws them.
 
-![Офис агентов: 8 агентов, тёмная тема](docs/screenshots/office-8-dark.png)
+![Office with eight agents, dark theme](docs/screenshots/office-8-dark.png)
 
-![Светлая тема, 4 агента](docs/screenshots/office-4-light.png)
+![Light theme, four agents](docs/screenshots/office-4-light.png)
 
-![Плотная посадка на 16 агентов](docs/screenshots/office-16-dark.png)
+![Close-up: an agent at a desk, seen from behind](docs/screenshots/seat-pod-dark.png)
 
-![Посадка у стола: кресло пододвинуто, руки на клавиатуре](docs/screenshots/seat-pod-dark.png)
+> The screenshots are rendered from the scene canvas, without the HTML overlays for name tags and message
+> bubbles that the GUI draws on top. The camera sits behind the agent: they face the monitor, the chair is
+> between the camera and the agent.
 
-![Наклон к монитору при печати и кисти на клавишах](docs/screenshots/seat-lean-and-hands.png)
+## What you get
 
-![Кресло откатывается назад, когда агент встаёт](docs/screenshots/chair-roll.png)
+- **The office** — 2D canvas in a cosy top-down 2.5D pixel style: the lead behind a glass partition,
+  teammate pods with fabric screens, a kitchen with a coffee machine and a bar, a lounge, a meeting room,
+  a back office, a window wall with parallax clouds, a clock and the task board. Floors are zoned (carpet,
+  wood, tile), lamps cast light pools, dust drifts in the window beam. Everything is procedural, no assets,
+  1–16 agents, and the layout adapts: a small team leaves room for a reading nook and a huddle zone.
+- **Movement** — agents walk in four directions and leave the chair at the desk; routing is **A\*** over a
+  walkability grid, going around furniture and walls, taking approach slots, queueing instead of overlapping
+  (routes are cached and replanned only for a new target).
+- **Agent states** — `running` types at the desk (live screens: code, caret, progress bar, desk glow),
+  `inactive` drinks coffee or wanders, `provisioning` materializes in the meeting room and walks to its
+  desk, `failed` gets a red lamp and a visit from a colleague.
+- **Interactions** — message delivery by courier (envelope, walk to the recipient, bubbles, return), task
+  claim and completion with a trip to the board and a flying sticker, collaborations at the huddle zone,
+  coffee runs with a queue at the machine, periodic board walks by the lead.
+- **Team chat and task board** — a side panel shows the conversation (who → whom, text) while a new message
+  becomes a courier walk on the scene; the board has three columns, owners, dependencies, file overlaps and
+  "takeable / blocked" highlighting, and a finished task gets a check, a sticker and confetti.
+- **Controls and accessibility** — pause, speed 0.5×–2×, zoom, fit-to-office; a click on an agent opens its
+  card with an "Open conversation" button; light and dark themes follow DSH variables, `prefers-reduced-motion`
+  is honoured, `Esc` clears the selection and `1`/`2`/`3` switch tabs.
 
-![Темп взаимодействий: несколько агентов заняты делом одновременно](docs/screenshots/interaction-pacing.png)
+## Requirements
 
-> Скриншоты сняты с canvas-слоя сцены (без HTML-оверлеев имён и баблов): в GUI поверх
-> сцены ещё рисуются подписи агентов, статусы и облачка сообщений. Камера стоит за спиной
-> агента: он сидит лицом к монитору, стул — между камерой и агентом.
+- DSH **0.2.1** or newer (Desktop or `dsh web`) with Agent Teams enabled
+  (`dsh-experimental-agent-team`, `dsh-experimental-tool-agent-team`, durable session storage).
+  Tested on `0.2.1-rc.3` and `0.2.2-rc.5`.
+- Node.js ≥ 22 only if you build the client bundle yourself; the installed package ships it.
+- A session that actually has a team — a lead plus a teammate or a task. A plain single-agent session shows
+  a tidy empty state.
 
-### Зоны офиса
+## Install
 
-| | |
-|---|---|
-| ![Поды с перегородками](docs/screenshots/zone-pods.png) | ![Кухня](docs/screenshots/zone-kitchen.png) |
-| ![Лаунж](docs/screenshots/zone-lounge.png) | ![Переговорка](docs/screenshots/zone-meeting.png) |
-
-### Что происходит на сцене
-
-| | |
-|---|---|
-| ![Доставка сообщения](docs/screenshots/seq-delivery.png) | ![Claim задачи у доски](docs/screenshots/seq-board-claim.png) |
-| ![Кофе-ран](docs/screenshots/seq-coffee.png) | ![Коллаборация](docs/screenshots/seq-collab.png) |
-| ![Визит к failed-агенту](docs/screenshots/seq-failure-visit.png) | ![A* навигация](docs/screenshots/navigation-astar.png) |
-
-Агенты ходят по настоящим маршрутам A*: обходят столы, перегородки, диваны, кухонную стойку
-и стеклянные стены, занимают подход-слоты и не стакаются (см. «antistack»: 8 одновременных
-курьеров).
-
-## Что внутри
-
-- **Офис**: canvas 2D, уютный пиксель-арт «top-down 2.5D» — лид-офис за стеклянной
-  перегородкой, поды тиммейтов с тканевыми экранами, кухня с кофемашиной/холодильником/баром,
-  лаунж с диванами и торшером, переговорка со столом и креслами, back-office с принтером и
-  стеллажами, стена с окном (параллакс облаков/жалюзи/шторы), часами, постерами и живой доской
-  задач. Полы зонированы (ковролин/дерево/плитка), ковры с каймой и бахромой, дорожки, световые
-  пятна от ламп с подвесами и конусами, пылинки в луче окна. Всё процедурно, без ассетов,
-  1–16 агентов, адаптивная композиция: при маленькой команде освободившееся место занимают
-  читальный уголок и хаддл-зона.
-- **Движение**: направленная ходьба (спереди/со спины/профиль с зеркалированием), кресло
-  остаётся у стола, когда агент уходит; **A\*-навигация** по сетке проходимости — агенты
-  обходят мебель и стены, занимают подход-слоты, ждут в очереди и не стакаются; маршруты
-  кешируются, перепланирование — только при новой цели.
-- **Что они делают**: `running` печатает за столом (живые экраны: код, каретка, прогресс-бар
-  и подсветка стола), `inactive` пьёт кофе/гуляет/общается, `provisioning` материализуется в
-  переговорке и идёт к своему столу, `failed` — красная лампа и визит участия от коллеги.
-- **Взаимодействия**: доставка сообщений курьером (конверт, подход к столу получателя, баблы,
-  возврат); claim/complete задач — поход к доске и полёт стикера; спонтанные коллаборации
-  (встреча и диалог у хаддл-зоны); кофе-раны с кружкой в руке и очередью к кофемашине;
-  периодический обход доски лидом; провижининг-агент идёт к столу реальным маршрутом.
-- **Чат агентов**: лента в боковой панели показывает переписку (кто → кому, текст), а на сцене
-  новое сообщение превращается в прогулку курьера с баблом.
-- **Доска задач**: три колонки, владельцы, зависимости, пересечения файлов, подсветка
-  «можно брать/заблокировано»; завершённая задача → галочка, стикер и конфетти.
-- **Управление**: пауза анимации, скорость (0.5×–2×), зум, «вписать офис»; клик по агенту —
-  карточка агента и кнопка «Открыть беседу»; клик по карточке на доске — вкладка «Доска».
-- **Тема и доступность**: светлая/тёмная тема из переменных DSH, `prefers-reduced-motion`,
-  клавиши `Esc` (снять выделение), `1`/`2`/`3` (вкладки).
-
-## Требования
-
-- DSH `0.2.1-rc.3` (Desktop или `dsh web`) с включёнными Agent Teams
-  (`dsh-experimental-agent-team` + `dsh-experimental-tool-agent-team` + durable-хранилище сессий).
-- Node.js ≥ 22 или встроенный Node из приложения (используется только для сборки бандла).
-- Для работы страницы нужна сессия, в которой есть команда агентов (лид + хотя бы одна задача
-  или тиммейт). В обычной одиночной сессии плагин показывает аккуратную заглушку.
-
-## Установка
-
-Плагин состоит из двух половин: host-половина регистрирует проекцию `agentOffice` (чат
-команды), клиентская — страницу и сцену. Поэтому **после установки нужен перезапуск DSH**.
-
-### Рекомендуемый путь (проверенный)
+The plugin has two halves: the host half registers the `agentOffice` session projection (the team chat),
+the client half draws the page. **Restart DSH after installing.**
 
 ```bash
-cd /path/to/dsh-agent-office
-./install.sh
+dsh plugin --profile desktop add github:kasanir/dsh-agent-office
 ```
 
-Скрипт собирает `lib/client.js` (если его нет), вызывает
-`dsh plugin --profile desktop add link:<путь>` (в профиль добавляется зависимость и bundle,
-а `dsh.bundle.patch` пакета сам вставляет строку загрузчика), затем проверяет установку:
-для web-профиля — композицией `--dump-config`, для desktop-профиля (он app-managed и
-запрещает CLI-чтение композиции) — по файлам, которые загрузчик прочитает при следующем
-старте (`package.json` + `node_modules/dsh-agent-office`). Порт GUI и данные сессий не
-затрагиваются.
+Then **Cmd-Q** in DeepSeek Harness, open it again, and an **Office** item appears in the left sidebar.
 
-После установки: **Cmd-Q** в DeepSeek Harness → открыть заново → в левом сайдбаре появится
-пункт **«Офис»**.
+From a local checkout, `./install.sh` does the same against a linked directory, builds `lib/client.js` when
+it is missing and verifies the result. `--manual` and `--manual-uninstall` cover the no-CLI path, and
+`--uninstall` removes the plugin; do not mix the CLI and manual installs, two loader rows with the same
+`id: agent-office` break profile startup.
 
-Переменные: `DSH_PROFILE` (по умолчанию `desktop`), `DSH_HOME` (по умолчанию `~/.dsh`),
-`DSH_APP` (по умолчанию `/Applications/DeepSeek Harness.app`).
-
-### Ручной путь (без CLI, если что-то пошло не так)
-
-```bash
-./install.sh --manual      # симлинк в node_modules профиля + insert-строка в cordis.patch.yml
-./install.sh --manual-uninstall
-```
-
-Не смешивайте оба пути: две строки загрузчика с `id: agent-office` ломают старт профиля.
-
-### Удаление
-
-```bash
-./install.sh --uninstall      # dsh plugin remove + чистка ручного fallback
-```
-
-и снова перезапуск приложения.
-
-## Посмотреть без установки
-
-Откройте в браузере `harness/preview.html` (file://, сервер не нужен): вся страница, сцена и
-панели работают на мок-данных. `harness/scene-preview.html` — только сцена,
-`harness/app-preview.html` — только панели.
-
-## Как это работает
+## How it works
 
 ```
 Lead session log ──► sessionProjections ──► snapshot ──► ctx.sessions.list (browser)
-  team/message/queued   agentOffice (наш юнит)              │
-  team/task, member     agentTeam (штатный)                 ▼
-                                              React-обёртка main/office
-                                                     │ deriveOfficeState()
-                                                     ▼
-                                      createOfficeApp (vanilla DOM) ──► office-scene (canvas)
+  team/message/queued   agentOffice (this plugin)        │
+  team/task, member     agentTeam (stock DSH)            ▼
+                                            React wrapper main/office
+                                                   │ deriveOfficeState()
+                                                   ▼
+                                   createOfficeApp (vanilla DOM) ──► office-scene (canvas)
 ```
 
-- **Host-половина** (`lib/index.js`, `src/host-projection.js`): регистрирует сессионную
-  проекцию `agentOffice`, которая складывает `team/message/queued` из лога лида в компактный
-  wire-view (последние 100 сообщений, текст из content-блоков, обрезка до 1500 символов).
-  Для событий не про чат возвращается тот же state reference — реестр проекций не публикует
-  лишних обновлений.
-- **Клиент** (`lib/client.js`, собирается из `src/`): регистрирует локали ru/en, стили,
-  main-панель `office` и пункт в `sidebar.panellist`. Компонент-обёртка подписывается на
-  `ctx.sessions.list` и `ctx.uiWorkspace.selection`, нормализует данные в `OfficeState` и
-  отдаёт их vanilla-DOM приложению (React нужен только для слота). Сцена — отдельный модуль
-  на canvas.
-- **Никаких новых RPC/сети**: только существующие проекции и live-статусы сессий.
+- **Host** (`lib/index.js`, `src/host-projection.js`) registers the `agentOffice` projection, which folds
+  `team/message/queued` events from the lead's log into a compact wire view (the last 100 messages, text
+  taken from content blocks, trimmed to 1500 characters). Events that are not chat return the same state
+  reference, so the projection registry publishes nothing extra.
+- **Client** (`lib/client.js`, built from `src/`) registers ru/en locales, styles, the `office` main panel
+  and a `sidebar.panellist` item. A thin React wrapper subscribes to `ctx.sessions.list` and
+  `ctx.uiWorkspace.selection`, normalizes the data into `OfficeState` and hands it to a vanilla-DOM app; the
+  scene is a separate canvas module.
+- **No new RPC and no network**: only the projections and live session statuses DSH already exposes.
 
-### Файлы
+## Limitations
 
-| Файл | Роль |
-|---|---|
-| `src/host-projection.js` | чистая проекция `agentOffice` + тесты |
-| `lib/index.js` | host-плагин (регистрация проекции) |
-| `src/office-model.js` | чистая модель сцены (раскладка, активности, ходьба, баблы, hit-test) |
-| `src/office-scene.js` | canvas-рендерер и игровой цикл |
-| `src/office-data.js` | `deriveOfficeState`: проекции + running-флаги → нормализованное состояние |
-| `src/office-app.js` | vanilla-DOM приложение: шапка, панели, темы, выделение |
-| `src/office-styles.js` | CSS строкой (классы `dsh-office-*`, переменные темы DSH) |
-| `src/client-entry.js` | ModuleLoader factory: inject, локали, слоты, React-обёртка |
-| `build.mjs` | конкатенация `src/*` → `lib/client.js` (без бандлера) |
-| `install.sh` | установка/удаление в профиле |
-| `tools/boot-check.mjs` | сквозная проверка: композиция → boot → boot-graph → отдача бандла |
-| `harness/*` | автономные превью на мок-данных |
+- Agent Teams is experimental: the `agentTeam` wire view may change. The adjustments are localized in
+  `office-data.js`.
+- The chat shows messages **between team members** (`send_message`), not the transcripts of their own
+  conversations.
+- A message's `at` is an event number rather than a timestamp, so the feed is ordered but shows no times
+  (only a "now" marker on the latest message).
+- The agent card may lack a model, because `agentTeam` does not expose it in its wire view.
+- The unread marker is a heuristic (incoming messages after the agent's last reply) and is not persisted.
 
-## Проверено
-
-На упаковке DSH `0.2.1-rc.3`:
-
-- `node --test tests/*.test.mjs` — **82/82** (проекция, модель сцены, направления ходьбы,
-  A*-навигация и подъездные слоты, «ни один ходок не стоит в мебели» на 4/8/16 агентах,
-  геометрия посадки, наклон/кисти/кресло, темп взаимодействий, вариативность подов и
-  анимаций, композиция зон, стикер-доска, баблы/подписи, z-order и статический кеш,
-  детерминизм приложений на мониторах, компактные имя-тэги над агентами (никогда не одна
-  буква), детерминизм и запрет `Math.random`, нормализация UI, smoke-тесты рендерера,
-  сценарный прогон на мок-данных).
-- `node build.mjs` — `lib/client.js` **433 085 байт** (sha256 `d1e6705b…`), `node --check`
-  чистый, сборка детерминирована (повтор байт-в-байт).
-- `node tools/boot-check.mjs` — **10/10**: композиция профиля с `agent-office`, `dsh web`
-  поднимается, boot-граф отдаёт `dsh-agent-office`, бандл скачивается (HTTP 200, ~433,2 КБ),
-  в логе нет диагностик активации host-половины.
-- Производительность art-слоя: статический кеш дал **−46 % времени кадра** на 16 агентах
-  (49,34 → 26,48 мс в программном растеризаторе) и в 5,8 раза меньше прямоугольников на кадр
-  (11 540 → 1 994), при попиксельной идентичности на кадрах обновления кеша.
-- Панели: контраст доведён до WCAG AA (текст ≥4.5:1, крупный/иконки ≥3:1), палитра статусов
-  объединена со сценой, синхронизация выбора сцена↔панель, честные хит-зоны, SVG-иконки
-  управления, стикер-карточки на доске, jump-to-latest и фейды в чате.
-- Сцена проверена растровыми рендерами: 1400×800, тёмная/светлая тема, 1/4/8/16 агентов, зум-кроны
-  зон, 5 sequence-монтажей (доставка, claim, кофе, коллаборация, визит к failed), ambient-пара
-  кадров с разницей 0.5 с, A*-маршруты поверх планировки и монтаж 8 одновременных курьеров
-  (antistack) — см. `docs/screenshots/`.
-- `install.sh` проверен в изолированном `DSH_HOME`: установка, повторная установка,
-  manual → primary, удаление; профиль остаётся валидным на каждом шаге.
-
-## Разработка
+## Development
 
 ```bash
-# сборка клиентского бандла (обязательна после правок src/)
-node build.mjs
-
-# тесты (host-проекция + модель сцены + нормализация UI)
+node build.mjs             # rebuild lib/client.js after editing src/
 node --test tests/*.test.mjs
-
-# синтаксис
 node --check lib/client.js
+node tools/boot-check.mjs  # end-to-end: compose a throwaway DSH home, boot it, fetch the bundle
 ```
 
-Сквозная проверка в изолированном временном `DSH_HOME` (не трогает профиль пользователя и
-порт 51821): собирает профиль, ставит плагин, поднимает `dsh web` на свободном порту,
-проверяет, что boot-граф содержит `dsh-agent-office`, и скачивает бандл.
+The 82 tests cover the projection, the scene model, walking directions, A\* routing and approach slots,
+seat geometry, interaction pacing, z-order and the static cache, label placement and renderer smoke tests.
+The boot check passes 10/10 on `0.2.2-rc.5`.
+
+## License
+
+MIT.
+
+## Русский
+
+Анимированный пиксельный **офис команды агентов** для DeepSeek Harness (DSH): отдельная страница в Web
+GUI, где лид и тиммейты сидят за столами, печатают, ходят друг к другу с сообщениями, а на стене висит
+живая доска задач. Скриншоты — в английской части выше.
+
+Плагин ничего не пишет на диск, не ходит в сеть и не меняет поведение команды: он только читает уже
+существующие проекции сессии и рисует их.
+
+### Что внутри
+
+- **Офис** — canvas 2D, уютный пиксель-арт в духе top-down 2.5D: лид за стеклянной перегородкой, поды
+  тиммейтов с тканевыми экранами, кухня с кофемашиной и баром, лаунж, переговорка, back-office, стена с
+  окном (параллакс облаков, жалюзи, шторы), часы, постеры и живая доска задач. Полы зонированы, лампы
+  дают световые пятна, в луче окна видны пылинки. Всё процедурно, без ассетов, 1–16 агентов; при
+  маленькой команде освободившееся место занимают читальный уголок и хаддл-зона.
+- **Движение** — направленная ходьба (спереди, со спины, профиль с зеркалированием), кресло остаётся у
+  стола, когда агент уходит; **A\*-навигация** по сетке проходимости — агенты обходят мебель и стены,
+  занимают подход-слоты, ждут в очереди и не стакаются.
+- **Состояния** — `running` печатает за столом (живые экраны: код, каретка, прогресс-бар, подсветка
+  стола), `inactive` пьёт кофе или гуляет, `provisioning` материализуется в переговорке и идёт к своему
+  столу, `failed` — красная лампа и визит участия от коллеги.
+- **Взаимодействия** — доставка сообщений курьером (конверт, подход к столу получателя, баблы, возврат),
+  claim и complete задач с походом к доске и полётом стикера, спонтанные коллаборации у хаддл-зоны,
+  кофе-раны с очередью к кофемашине, периодический обход доски лидом.
+- **Чат и доска** — лента в боковой панели показывает переписку (кто → кому, текст), а на сцене новое
+  сообщение превращается в прогулку курьера с баблом; у доски три колонки, владельцы, зависимости,
+  пересечения файлов и подсветка «можно брать / заблокировано».
+- **Управление и доступность** — пауза, скорость 0.5×–2×, зум, «вписать офис»; клик по агенту открывает
+  его карточку с кнопкой «Открыть беседу»; светлая и тёмная темы из переменных DSH,
+  `prefers-reduced-motion`, `Esc` и `1`/`2`/`3`.
+
+### Требования
+
+- DSH **0.2.1** или новее (Desktop или `dsh web`) с включёнными Agent Teams
+  (`dsh-experimental-agent-team`, `dsh-experimental-tool-agent-team`, durable-хранилище сессий).
+  Проверено на `0.2.1-rc.3` и `0.2.2-rc.5`.
+- Node.js ≥ 22 — только для сборки бандла; в установленном пакете он уже собран.
+- Сессия, в которой есть команда: лид плюс хотя бы один тиммейт или задача. В одиночной сессии плагин
+  показывает аккуратную заглушку.
+
+### Установка
 
 ```bash
-node tools/boot-check.mjs          # код 0 = всё прошло
+dsh plugin --profile desktop add github:kasanir/dsh-agent-office
 ```
 
-API-заметки по плагинной системе DSH, на которых всё построено, лежат в
-[`research/api-notes.md`](research/api-notes.md) и [`research/install-flow.md`](research/install-flow.md)
-(проверены по распакованным бандлам приложения `0.2.1-rc.3`).
+Затем **Cmd-Q** в DeepSeek Harness → открыть заново → в левом сайдбаре появится пункт **«Офис»**.
+Плагин состоит из двух половин (host-проекция `agentOffice` и клиентская страница), поэтому перезапуск
+обязателен.
 
-## Ограничения
+Из локального чекаута то же делает `./install.sh` (собирает `lib/client.js`, если его нет, ставит
+`link:` и проверяет результат). Флаги `--manual` / `--manual-uninstall` — путь без CLI, `--uninstall` —
+удаление. Не смешивайте оба пути: две строки загрузчика с `id: agent-office` ломают старт профиля.
 
-- Экспериментальная подсистема Agent Teams: wire-view `agentTeam` может измениться — правки
-  локализованы в `office-data.js`.
-- Чат — это сообщения **между участниками команды** (`send_message`), а не транскрипты их
-  бесед: полные транскрипты требуют отдельного RPC и запланированы как следующий шаг.
-- `at` у сообщений — номер события в логе, а не время; лента сортируется по нему, время не
-  показывается (только маркер «сейчас» у последнего сообщения).
-- Модель агента в карточке может отсутствовать: `agentTeam` не отдаёт её в wire-view.
-- Индикатор непрочитанного — эвристика (входящие после последнего ответа агента), не
-  персистится.
+### Ограничения
 
-## Лицензия
+- Agent Teams экспериментален: wire-view `agentTeam` может измениться, правки локализованы в
+  `office-data.js`.
+- Чат — это сообщения **между участниками команды** (`send_message`), а не транскрипты их бесед.
+- `at` у сообщений — номер события в логе, а не время: лента сортируется по нему, время не показывается.
+- В карточке агента может не быть модели: `agentTeam` не отдаёт её в wire-view.
+- Индикатор непрочитанного — эвристика, не персистится.
+
+### Разработка
+
+```bash
+node build.mjs             # пересобрать lib/client.js после правок src/
+node --test tests/*.test.mjs
+node --check lib/client.js
+node tools/boot-check.mjs  # сквозная проверка на временном DSH_HOME
+```
+
+82 теста покрывают проекцию, модель сцены, направления ходьбы, A\*-навигацию и подход-слоты, геометрию
+посадки, темп взаимодействий, z-order и статический кеш, расстановку подписей и smoke-тесты рендерера.
+Boot-check проходит 10/10 на `0.2.2-rc.5`.
+
+### Лицензия
 
 MIT.
